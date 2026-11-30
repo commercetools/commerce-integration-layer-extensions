@@ -7,6 +7,7 @@ import {
   patchConfig,
   invokeDeployedApiExtension,
   fetchBundleSource,
+  fetchExtensionRuntime,
   fetchDeployedApiSchemaSdl,
   fetchPublicApiSchemaSdl,
   type AuthFetch,
@@ -377,5 +378,22 @@ describe("fetchDeployedApiSchemaSdl", () => {
   it("keeps the status and body of a 404 from a server without the route", async () => {
     const authFetch = stubFetch(new Response("Cannot GET /my-project/main/schema/api", { status: 404 }));
     await expect(fetchDeployedApiSchemaSdl(BASE, PROJECT, authFetch)).rejects.toThrow(/404.*Cannot GET/);
+  });
+});
+
+describe("fetchExtensionRuntime", () => {
+  it("reads an older server's 404 as unreported", async () => {
+    const runtime = await fetchExtensionRuntime(
+      BASE,
+      PROJECT,
+      stubFetch(new Response("", { status: 404 })),
+    );
+    expect(runtime).toEqual({ kind: "unreported" });
+  });
+
+  it("throws on other errors", async () => {
+    await expect(
+      fetchExtensionRuntime(BASE, PROJECT, stubFetch(new Response("boom", { status: 503 }))),
+    ).rejects.toThrow("503");
   });
 });

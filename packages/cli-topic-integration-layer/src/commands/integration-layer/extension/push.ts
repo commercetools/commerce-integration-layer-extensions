@@ -11,12 +11,8 @@ import {
   type ExtensionRuntime,
   type RemoteValidationResult,
 } from "../../../lib/ilClient.js";
-import {
-  NOT_ACTIVATED,
-  NOT_ACTIVATED_HINT,
-  awaitBundleState,
-  type BundleOutcome,
-} from "../../../lib/awaitBundleState.js";
+import { awaitBundleState, type BundleOutcome } from "../../../lib/awaitBundleState.js";
+import { NOT_ACTIVATED, activationNote, canLoad } from "../../../lib/extensionStatus.js";
 import { resolveSourceRevision } from "../../../lib/sourceRevision.js";
 import { IntegrationLayerCommand } from "../../../lib/base.js";
 import { projectUrl } from "../../../lib/projectUrl.js";
@@ -128,7 +124,7 @@ export default class ExtensionPush extends IntegrationLayerCommand {
   private reportOutcome(
     outcome: BundleOutcome,
     version: number,
-    runtime: ExtensionRuntime | undefined,
+    runtime: ExtensionRuntime,
   ): boolean {
     switch (outcome.kind) {
       case "running":
@@ -157,9 +153,8 @@ export default class ExtensionPush extends IntegrationLayerCommand {
       case "unknown":
         this.log(`⚠ could not confirm version ${version}: ${outcome.reason}`);
         this.log("  the bundle is stored; check the extension panel in the Merchant Center.");
-        if (outcome.meta?.state === "pending" && runtime === undefined) {
-          this.log(`  ${NOT_ACTIVATED_HINT}`);
-        }
+        const note = outcome.meta?.state === "pending" ? activationNote(runtime) : null;
+        if (note) this.log(`  ${note}`);
         return false;
     }
   }
@@ -231,8 +226,11 @@ export default class ExtensionPush extends IntegrationLayerCommand {
     }
 
     const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
-    const runtime = await fetchExtensionRuntime(baseUrl, projectKey, authFetch);
-    if (runtime?.kind === "absent") this.logToStderr(`⚠ ${NOT_ACTIVATED}`);
+    // Advisory only: a failed read mustn't block storing the bundle.
+    const runtime = await fetchExtensionRuntime(baseUrl, projectKey, authFetch).catch(
+      () => ({ kind: "unreported" }) as const,
+    );
+    if (!canLoad(runtime)) this.logToStderr(`⚠ ${NOT_ACTIVATED}`);
 
     // Remote check composes the GraphQL subgraph WITH the Commerce Integration Layer + checks
     // for breaking changes. Only applies when the bundle has a subgraph — an
@@ -280,7 +278,7 @@ export default class ExtensionPush extends IntegrationLayerCommand {
     if (!flags.wait) {
       return;
     }
-    if (runtime?.kind === "absent") {
+    if (!canLoad(runtime)) {
       this.log("  the bundle is stored and loads once the Experience API is activated.");
       return;
     }

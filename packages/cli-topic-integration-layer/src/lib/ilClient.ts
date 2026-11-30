@@ -250,23 +250,25 @@ export async function fetchExtensionMeta(
   return JSON.parse(text) as ExtensionMeta;
 }
 
-/** What can load the project's bundle; `absent` until the Experience API is activated. */
+/**
+ * What can load the project's bundle: `absent` until the Experience API is activated,
+ * `unreported` from a Commerce Integration Layer that predates the route. `status` is
+ * Connect's deployment status, free-form.
+ */
 export type ExtensionRuntime =
   | { kind: "absent" }
-  | { kind: "provisioning" | "ready"; status: string };
+  | { kind: "provisioning" | "ready"; status: string }
+  | { kind: "unreported" };
 
-/**
- * The project's extension runtime (`GET …/extension/runtime`), or undefined from a
- * Commerce Integration Layer that predates the route.
- */
+/** The project's extension runtime (`GET …/extension/runtime`). */
 export async function fetchExtensionRuntime(
   baseUrl: string,
   projectKey: string,
   authFetch: AuthFetch,
-): Promise<ExtensionRuntime | undefined> {
+): Promise<ExtensionRuntime> {
   const url = `${projectUrl(baseUrl, projectKey)}/extension/runtime`;
   const res = await authFetch(url, { headers: { accept: "application/json" } });
-  if (res.status === 404) return undefined;
+  if (res.status === 404) return { kind: "unreported" };
   const text = await res.text();
   if (!res.ok) {
     throw new Error(`GET extension/runtime failed (${res.status}): ${text}`);
