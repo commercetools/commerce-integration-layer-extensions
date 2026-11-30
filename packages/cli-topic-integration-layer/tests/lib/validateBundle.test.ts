@@ -36,6 +36,16 @@ describe("validateBundle contribution check", () => {
     );
   });
 
+  it("rejects typeDefs the sandbox can't load, such as a printed subgraph with `_service`", async () => {
+    const typeDefs = `type Query { hello: String _service: _Service! } type _Service { sdl: String }`;
+    await expect(
+      validate(
+        "printed-subgraph",
+        `module.exports = { typeDefs: ${JSON.stringify(typeDefs)}, resolvers: {} };`,
+      ),
+    ).rejects.toThrow(/_service/);
+  });
+
   it("accepts a subgraph bundle and reports its resolver roots", async () => {
     const result = await validate(
       "subgraph",

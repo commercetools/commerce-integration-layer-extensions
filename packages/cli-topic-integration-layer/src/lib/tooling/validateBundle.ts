@@ -10,10 +10,10 @@
 //      (a resolver naming an undeclared field is a silent runtime no-op).
 
 import { readFile } from "node:fs/promises";
+import { buildSubgraphSchema } from "@apollo/subgraph";
 import {
   GraphQLInterfaceType,
   GraphQLObjectType,
-  buildASTSchema,
   parse,
   type DocumentNode,
 } from "graphql";
@@ -160,12 +160,10 @@ export async function validateBundle(
     );
   }
 
-  // `assumeValidSDL` skips full re-validation (federation directives aren't defined
-  // here; the remote compose proves the SDL sound) but still rejects an SDL that
-  // references a type it never declares.
+  // Built the way the sandbox loads it.
   let schema;
   try {
-    schema = buildASTSchema(doc, { assumeValidSDL: true });
+    schema = buildSubgraphSchema(doc);
   } catch (err) {
     throw new BundleValidationError(
       `\`typeDefs\` does not build into a valid schema: ${(err as Error).message}`,

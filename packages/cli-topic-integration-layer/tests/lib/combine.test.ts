@@ -14,6 +14,7 @@ import {
   buildCombinedBundle,
 } from "../../src/lib/tooling/extensions.js";
 import { loadBundleSource } from "../../src/lib/tooling/loadBundle.js";
+import { validateBundle } from "../../src/lib/tooling/validateBundle.js";
 
 const FED = `extend schema @link(url: "https://specs.apollo.dev/federation/v2.3")`;
 
@@ -71,6 +72,10 @@ export const apiExtensions = [
 
     // API extensions concatenated across the repo.
     expect(mod.apiExtensions?.map((a) => a.key)).toEqual(["on-cart"]);
+
+    // Loadable by the sandbox.
+    expect(mod.typeDefs).not.toContain("_service");
+    await expect(validateBundle(outfile, [])).resolves.toBeDefined();
   });
 
   it("fails the build when two extensions declare the same field", async () => {
