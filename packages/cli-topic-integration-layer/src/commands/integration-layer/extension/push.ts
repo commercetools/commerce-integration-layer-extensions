@@ -5,7 +5,11 @@ import { defaultEntry, defaultOutfile } from "../../../lib/tooling/build.js";
 import { bundleForFlags } from "../../../lib/tooling/extensions.js";
 import { validateBundle, BundleValidationError } from "../../../lib/tooling/validateBundle.js";
 import { pushBundle, remoteValidate, type RemoteValidationResult } from "../../../lib/ilClient.js";
-import { awaitBundleState, type BundleOutcome } from "../../../lib/awaitBundleState.js";
+import {
+  NOT_ACTIVATED_HINT,
+  awaitBundleState,
+  type BundleOutcome,
+} from "../../../lib/awaitBundleState.js";
 import { resolveSourceRevision } from "../../../lib/sourceRevision.js";
 import { IntegrationLayerCommand } from "../../../lib/base.js";
 import { projectUrl } from "../../../lib/projectUrl.js";
@@ -142,6 +146,7 @@ export default class ExtensionPush extends IntegrationLayerCommand {
       case "unknown":
         this.log(`⚠ could not confirm version ${version}: ${outcome.reason}`);
         this.log("  the bundle is stored; check the extension panel in the Merchant Center.");
+        if (outcome.meta?.state === "pending") this.log(`  ${NOT_ACTIVATED_HINT}`);
         return false;
     }
   }

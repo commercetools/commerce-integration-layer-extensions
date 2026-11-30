@@ -72,6 +72,13 @@ describe("integration-layer extension status", () => {
     expect(out).toContain("the newest failed to load");
   });
 
+  it("says nothing is served yet while the newest version is pending", async () => {
+    const out = await runStatus({ ...baseMeta, state: "pending", served: { version: 5 } });
+    expect(out).toContain("served:     nothing yet (v5 is pending)");
+    expect(out).toContain("Experience API");
+    expect(out).not.toContain("same as the newest");
+  });
+
   it("says nothing is served when served is null", async () => {
     const out = await runStatus({ ...baseMeta, state: "failed", reason: "x", served: null });
     expect(out).toContain("served:     nothing");

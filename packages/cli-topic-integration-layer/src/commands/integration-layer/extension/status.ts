@@ -1,5 +1,6 @@
 import { fetchExtensionMeta } from "../../../lib/ilClient.js";
 import { IntegrationLayerCommand } from "../../../lib/base.js";
+import { NOT_ACTIVATED_HINT } from "../../../lib/awaitBundleState.js";
 
 export default class ExtensionStatus extends IntegrationLayerCommand {
   static override description = "Show the project's stored extension bundle (version, size, …)";
@@ -29,6 +30,10 @@ export default class ExtensionStatus extends IntegrationLayerCommand {
     // undefined = older deployment that doesn't report it; null = nothing in use.
     if (meta.served === null) {
       this.log("  served:     nothing (no version is currently in use)");
+    } else if (meta.served?.version === meta.version && meta.state === "pending") {
+      // The store hands this version out, but no runtime has loaded it yet.
+      this.log(`  served:     nothing yet (v${meta.version} is pending)`);
+      this.log(`              ${NOT_ACTIVATED_HINT}`);
     } else if (meta.served) {
       const rev = meta.served.sourceRevision ? ` (built from ${meta.served.sourceRevision})` : "";
       const note =
