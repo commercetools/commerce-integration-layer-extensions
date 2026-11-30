@@ -252,14 +252,13 @@ export async function fetchExtensionMeta(
 
 /**
  * What can load the project's bundle: `absent` until the Experience API is activated,
- * `unreported` from a Commerce Integration Layer that predates the route. `status` is
+ * `unreported` from a Commerce Integration Layer that predates the route or answers in a
+ * shape this CLI doesn't know. `status` is
  * Connect's deployment status, free-form.
  */
 export type ExtensionRuntime =
   | { kind: "absent" }
-  // status is null for an installed deployment not yet read back from Connect.
-  | { kind: "provisioning"; status: string | null }
-  | { kind: "ready"; status: string }
+  | { kind: "provisioning" | "ready"; status: string }
   | { kind: "unreported" };
 
 /** The project's extension runtime (`GET …/extension/runtime`). */
@@ -275,7 +274,16 @@ export async function fetchExtensionRuntime(
   if (!res.ok) {
     throw new Error(`GET extension/runtime failed (${res.status}): ${text}`);
   }
-  return JSON.parse(text) as ExtensionRuntime;
+  return parseExtensionRuntime(JSON.parse(text));
+}
+
+export function parseExtensionRuntime(body: unknown): ExtensionRuntime {
+  const r = body as { kind?: unknown; status?: unknown } | null;
+  if (r?.kind === "absent") return { kind: "absent" };
+  if ((r?.kind === "provisioning" || r?.kind === "ready") && typeof r.status === "string") {
+    return { kind: r.kind, status: r.status };
+  }
+  return { kind: "unreported" };
 }
 
 /** The stored bundle's bytes plus the provenance the download route carries in headers. */

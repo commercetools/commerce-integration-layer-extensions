@@ -8,6 +8,7 @@ import {
   invokeDeployedApiExtension,
   fetchBundleSource,
   fetchExtensionRuntime,
+  parseExtensionRuntime,
   fetchDeployedApiSchemaSdl,
   fetchPublicApiSchemaSdl,
   type AuthFetch,
@@ -395,5 +396,19 @@ describe("fetchExtensionRuntime", () => {
     await expect(
       fetchExtensionRuntime(BASE, PROJECT, stubFetch(new Response("boom", { status: 503 }))),
     ).rejects.toThrow("503");
+  });
+});
+
+describe("parseExtensionRuntime", () => {
+  it.each([
+    [{ kind: "absent" }, { kind: "absent" }],
+    [{ kind: "ready", status: "Deployed" }, { kind: "ready", status: "Deployed" }],
+    [{ kind: "provisioning", status: "Queued" }, { kind: "provisioning", status: "Queued" }],
+    [{}, { kind: "unreported" }],
+    [null, { kind: "unreported" }],
+    [{ kind: "ready" }, { kind: "unreported" }],
+    [{ kind: "unhealthy", status: "Failed" }, { kind: "unreported" }],
+  ])("%j → %j", (body, runtime) => {
+    expect(parseExtensionRuntime(body)).toEqual(runtime);
   });
 });
