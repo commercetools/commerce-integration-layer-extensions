@@ -73,7 +73,7 @@ export const apiExtensions = [
     // API extensions concatenated across the repo.
     expect(mod.apiExtensions?.map((a) => a.key)).toEqual(["on-cart"]);
 
-    // The authored SDL, not the printed subgraph: the sandbox adds `_service` itself.
+    // Loadable by the sandbox.
     expect(mod.typeDefs).not.toContain("_service");
     await expect(validateBundle(outfile, [])).resolves.toBeDefined();
   });

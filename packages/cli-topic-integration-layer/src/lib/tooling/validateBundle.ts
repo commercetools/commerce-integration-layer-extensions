@@ -160,8 +160,7 @@ export async function validateBundle(
     );
   }
 
-  // Built exactly as the sandbox loads it, so an SDL it would refuse (one that already
-  // carries the federation `_service` field, say) fails here instead of after the push.
+  // Built the way the sandbox loads it.
   let schema;
   try {
     schema = buildSubgraphSchema(doc);

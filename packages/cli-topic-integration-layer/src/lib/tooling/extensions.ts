@@ -85,11 +85,7 @@ export interface ExtensionModule {
 export interface MergedSubgraph {
   /** Executable subgraph schema (typeDefs + wired resolvers) — for serving. */
   schema: GraphQLSchema;
-  /**
-   * The merged AUTHORED SDL — what the bundle exports as `typeDefs`. Never the printed
-   * subgraph schema: that already carries `_service`, so the sandbox's own
-   * `buildSubgraphSchema` would define it twice and refuse to load the bundle.
-   */
+  /** The merged authored SDL, which the bundle exports as `typeDefs`. */
   sdl: string;
 }
 
