@@ -2,7 +2,12 @@ import { Flags } from "@oclif/core";
 import { defaultEntry, defaultOutfile } from "../../../lib/tooling/build.js";
 import { bundleForFlags } from "../../../lib/tooling/extensions.js";
 import { validateBundle, BundleValidationError } from "../../../lib/tooling/validateBundle.js";
-import { remoteValidate, type RemoteValidationResult } from "../../../lib/ilClient.js";
+import {
+  fetchExtensionRuntime,
+  remoteValidate,
+  type RemoteValidationResult,
+} from "../../../lib/ilClient.js";
+import { NOT_ACTIVATED } from "../../../lib/awaitBundleState.js";
 import { IntegrationLayerCommand } from "../../../lib/base.js";
 
 export default class ExtensionValidate extends IntegrationLayerCommand {
@@ -104,5 +109,7 @@ export default class ExtensionValidate extends IntegrationLayerCommand {
     const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
     const result = await remoteValidate(baseUrl, projectKey, authFetch, typeDefs);
     if (!this.reportRemote(result)) this.error("remote validation failed.");
+    const runtime = await fetchExtensionRuntime(baseUrl, projectKey, authFetch);
+    if (runtime?.kind === "absent") this.logToStderr(`⚠ ${NOT_ACTIVATED}`);
   }
 }

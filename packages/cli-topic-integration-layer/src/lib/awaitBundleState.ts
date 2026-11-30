@@ -23,9 +23,12 @@
 
 import { fetchExtensionMeta, type AuthFetch, type ExtensionMeta } from "./ilClient.js";
 
-/** Why a version can stay pending: the CLI can't see whether a runtime exists. */
+/** For a Commerce Integration Layer that can't report its runtime. */
 export const NOT_ACTIVATED_HINT =
   "If the Experience API isn't activated in the Merchant Center, nothing loads the bundle until it is.";
+
+export const NOT_ACTIVATED =
+  "The Experience API isn't activated in the Merchant Center, so nothing loads the bundle until it is.";
 
 /** How the wait ended. Only `failed` means "the push produced a broken bundle". */
 export type BundleOutcome =

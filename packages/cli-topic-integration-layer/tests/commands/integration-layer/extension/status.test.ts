@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import ExtensionStatus from "../../../../src/commands/integration-layer/extension/status.js";
 import type { IlContext } from "../../../../src/lib/base.js";
 import * as ilClient from "../../../../src/lib/ilClient.js";
-import type { ExtensionMeta } from "../../../../src/lib/ilClient.js";
+import type { ExtensionMeta, ExtensionRuntime } from "../../../../src/lib/ilClient.js";
 
 vi.mock("../../../../src/lib/ilClient.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../../src/lib/ilClient.js")>()),
   fetchExtensionMeta: vi.fn(),
+  fetchExtensionRuntime: vi.fn(),
 }));
 
 const baseMeta: ExtensionMeta = {
@@ -17,8 +18,12 @@ const baseMeta: ExtensionMeta = {
   version: 5,
 };
 
-async function runStatus(meta: ExtensionMeta | null): Promise<string> {
+async function runStatus(
+  meta: ExtensionMeta | null,
+  runtime?: ExtensionRuntime,
+): Promise<string> {
   vi.mocked(ilClient.fetchExtensionMeta).mockResolvedValue(meta);
+  vi.mocked(ilClient.fetchExtensionRuntime).mockResolvedValue(runtime);
   const ctx: IlContext = {
     baseUrl: "https://example.test",
     projectKey: "my-project",
@@ -77,6 +82,24 @@ describe("integration-layer extension status", () => {
     expect(out).toContain("served:     nothing yet (v5 is pending)");
     expect(out).toContain("Experience API");
     expect(out).not.toContain("same as the newest");
+  });
+
+  it("says the Experience API isn't activated when the runtime is absent", async () => {
+    const out = await runStatus(
+      { ...baseMeta, state: "pending", served: { version: 5 } },
+      { kind: "absent" },
+    );
+    expect(out).toContain("runtime:    not activated");
+    expect(out).toContain("The Experience API isn't activated");
+  });
+
+  it("gives no activation hint while a ready runtime loads the pending version", async () => {
+    const out = await runStatus(
+      { ...baseMeta, state: "pending", served: { version: 5 } },
+      { kind: "ready", status: "Deployed" },
+    );
+    expect(out).toContain("runtime:    ready");
+    expect(out).not.toContain("Experience API");
   });
 
   it("says nothing is served when served is null", async () => {
