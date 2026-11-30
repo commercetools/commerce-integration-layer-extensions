@@ -85,6 +85,15 @@ describe("describeStatus", () => {
     expect(status(pendingServed)).not.toContain("Experience API");
   });
 
+  it("shows a provisioning runtime with or without a status", () => {
+    expect(status(pendingServed, { kind: "provisioning", status: null })).toContain(
+      "runtime:    starting\n",
+    );
+    expect(status(pendingServed, { kind: "provisioning", status: "Queued" })).toContain(
+      "runtime:    starting (Queued)",
+    );
+  });
+
   it("says nothing is served when served is null", () => {
     expect(status({ ...baseMeta, state: "failed", reason: "x", served: null })).toContain(
       "served:     nothing (no version is currently in use)",

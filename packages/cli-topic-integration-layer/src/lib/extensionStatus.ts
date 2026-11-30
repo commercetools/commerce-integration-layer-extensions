@@ -31,7 +31,7 @@ function runtimeLabel(runtime: ExtensionRuntime): string | null {
     case "absent":
       return "not activated";
     case "provisioning":
-      return `starting (${runtime.status})`;
+      return runtime.status === null ? "starting" : `starting (${runtime.status})`;
     case "ready":
       return `ready (${runtime.status})`;
     case "unreported":

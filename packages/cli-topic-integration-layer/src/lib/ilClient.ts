@@ -257,7 +257,9 @@ export async function fetchExtensionMeta(
  */
 export type ExtensionRuntime =
   | { kind: "absent" }
-  | { kind: "provisioning" | "ready"; status: string }
+  // status is null for an installed deployment not yet read back from Connect.
+  | { kind: "provisioning"; status: string | null }
+  | { kind: "ready"; status: string }
   | { kind: "unreported" };
 
 /** The project's extension runtime (`GET …/extension/runtime`). */
