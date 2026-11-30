@@ -10,9 +10,9 @@ import { readdir, readFile, stat, writeFile, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import process from "node:process";
-import { buildSubgraphSchema, printSubgraphSchema } from "@apollo/subgraph";
+import { buildSubgraphSchema } from "@apollo/subgraph";
 import { mergeTypeDefs } from "@graphql-tools/merge";
-import { Kind, parse, type GraphQLSchema } from "graphql";
+import { Kind, parse, print, type DocumentNode, type GraphQLSchema } from "graphql";
 import { buildBundle } from "./build.js";
 import { loadBundleSource, type EvaluatedBundle } from "./loadBundle.js";
 
@@ -85,7 +85,11 @@ export interface ExtensionModule {
 export interface MergedSubgraph {
   /** Executable subgraph schema (typeDefs + wired resolvers) — for serving. */
   schema: GraphQLSchema;
-  /** Federation SDL of the merged subgraph — for composing with the core / publishing. */
+  /**
+   * The merged AUTHORED SDL — what the bundle exports as `typeDefs`. Never the printed
+   * subgraph schema: that already carries `_service`, so the sandbox's own
+   * `buildSubgraphSchema` would define it twice and refuse to load the bundle.
+   */
   sdl: string;
 }
 
@@ -115,9 +119,7 @@ function declaredFields(sdl: string): { type: string; field: string }[] {
  *
  * First we reject two extensions declaring the SAME field (even identically): merged into
  * one bundle their resolvers would silently shadow each other, so it's an authoring error
- * we name loudly rather than paper over. The merged SDL is printed with
- * `printSubgraphSchema`, so it round-trips as the exact federation SDL the IL validates /
- * publishes for the deployed bundle.
+ * we name loudly rather than paper over.
  */
 export function mergeExtensionSubgraph(modules: ExtensionModule[]): MergedSubgraph {
   if (modules.length === 0) {
@@ -157,18 +159,19 @@ export function mergeExtensionSubgraph(modules: ExtensionModule[]): MergedSubgra
   }
 
   let schema: GraphQLSchema;
+  let typeDefs: DocumentNode;
   try {
     // `mergeTypeDefs` folds the per-extension subgraphs into one document. `@apollo/subgraph`
     // 2.15 takes an array of modules (or a bare DocumentNode), not `{ typeDefs, resolvers }`.
     // `resolvers` is typed as its internal `GraphQLResolverMap`; cast through the param type.
-    const typeDefs = mergeTypeDefs(sdls);
+    typeDefs = mergeTypeDefs(sdls);
     schema = buildSubgraphSchema([
       { typeDefs, resolvers },
     ] as unknown as Parameters<typeof buildSubgraphSchema>[0]);
   } catch (err) {
     throw new Error(`extensions do not merge into a single subgraph: ${(err as Error).message}`);
   }
-  return { schema, sdl: printSubgraphSchema(schema) };
+  return { schema, sdl: print(typeDefs) };
 }
 
 /** Result of a combined build — the same shape {@link buildBundle} returns. */
