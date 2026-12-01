@@ -297,15 +297,18 @@ Merchant Center and in every log line is worse than none.
 A subgraph resolver receives `ctx.session`, the context of the shopper's session:
 
 ```ts
-type SessionContext = {
-  shopper: { kind: "anonymous" } | { kind: "customer" };
-  scope:
-    | { kind: "none" }
-    | { kind: "store"; storeKey: string }
-    | { kind: "businessUnit"; businessUnitKey: string; storeKey: string };
-  presentment: { locale: string; currency: string; country: string } | null;
-};
+type Presentment = { locale: string; currency: string; country: string };
+type StoreScope = { kind: "none" } | { kind: "store"; storeKey: string };
+type SessionContext =
+  | { shopper: { kind: "anonymous" }; scope: StoreScope; presentment: Presentment | null }
+  | {
+      shopper: { kind: "customer" };
+      scope: StoreScope | { kind: "businessUnit"; businessUnitKey: string; storeKey: string };
+      presentment: Presentment | null;
+    };
 ```
+
+Only a signed-in customer can have a `businessUnit` scope.
 
 The plugin exports this type (`import type { SessionContext } from "@commercetools/cli-topic-integration-layer"`).
 
@@ -366,8 +369,10 @@ EXTENSION_SESSION_CURRENCY=EUR
 EXTENSION_SESSION_COUNTRY=DE
 ```
 
-`serve` refuses a combination the platform never sends, such as an anonymous shopper with a
-Business Unit. A refused edit to the file keeps the previous session and logs why. This also
+If the shell sets any `EXTENSION_SESSION_*`, the session comes from the shell alone and the
+file's are ignored, so one session is never pieced together from both. `serve` refuses a
+combination the platform never sends, such as an anonymous shopper with a Business Unit. A
+refused edit to the file keeps the previous `ctx.config` and `ctx.session` and logs why. This also
 applies under `--gateway` and `--all`: the session comes from these variables, not from the
 gateway's own session.
 

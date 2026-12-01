@@ -1,15 +1,20 @@
+import { extensionConfigFromEnv } from "./extensionConfig.js";
+
+export type Presentment = { locale: string; currency: string; country: string };
+type SharedScope = { kind: "none" } | { kind: "store"; storeKey: string };
+type BusinessUnitScope = { kind: "businessUnit"; businessUnitKey: string; storeKey: string };
+
 /**
  * `ctx.session`: the shopper's session context a deployed subgraph resolver receives.
  * Matches `SessionContext` in the extensions sandbox (`auth/sessionContext.ts` in octolog).
  */
-export type SessionContext = {
-  shopper: { kind: "anonymous" } | { kind: "customer" };
-  scope:
-    | { kind: "none" }
-    | { kind: "store"; storeKey: string }
-    | { kind: "businessUnit"; businessUnitKey: string; storeKey: string };
-  presentment: { locale: string; currency: string; country: string } | null;
-};
+export type SessionContext =
+  | { shopper: { kind: "anonymous" }; scope: SharedScope; presentment: Presentment | null }
+  | {
+      shopper: { kind: "customer" };
+      scope: SharedScope | BusinessUnitScope;
+      presentment: Presentment | null;
+    };
 
 export const EXTENSION_SESSION_PREFIX = "EXTENSION_SESSION_";
 
@@ -48,43 +53,88 @@ export function pickSessionEnv(env: Record<string, string | undefined>): Record<
 export function extensionSessionFromEnv(
   env: Record<string, string | undefined>,
 ): SessionContext | undefined {
-  const v = (key: (typeof KEYS)[number]) => env[EXTENSION_SESSION_PREFIX + key] || undefined;
-  if (KEYS.every((key) => v(key) === undefined)) return undefined;
+  const picked = pickSessionEnv(env);
+  if (Object.keys(picked).length === 0) return undefined;
+  const v = (key: (typeof KEYS)[number]) => picked[EXTENSION_SESSION_PREFIX + key];
 
-  const shopperKind = v("SHOPPER");
-  if (shopperKind !== "anonymous" && shopperKind !== "customer") {
+  const [locale, currency, country] = [v("LOCALE"), v("CURRENCY"), v("COUNTRY")];
+  let presentment: Presentment | null = null;
+  if (locale && currency && country) presentment = { locale, currency, country };
+  else if (locale || currency || country) {
     throw new SessionEnvError(
-      `${EXTENSION_SESSION_PREFIX}SHOPPER must be 'anonymous' or 'customer' when any ${EXTENSION_SESSION_PREFIX}* is set (got ${shopperKind === undefined ? "nothing" : `'${shopperKind}'`})`,
+      `set all of ${EXTENSION_SESSION_PREFIX}LOCALE, _CURRENCY and _COUNTRY, or none of them`,
     );
   }
 
   const storeKey = v("STORE_KEY");
   const businessUnitKey = v("BUSINESS_UNIT_KEY");
-  let scope: SessionContext["scope"] = { kind: "none" };
-  if (businessUnitKey !== undefined) {
-    if (shopperKind === "anonymous") {
+  const shared: SharedScope = storeKey ? { kind: "store", storeKey } : { kind: "none" };
+
+  switch (v("SHOPPER")) {
+    case "anonymous":
+      if (businessUnitKey) {
+        throw new SessionEnvError(
+          `an anonymous shopper can't have a Business Unit: unset ${EXTENSION_SESSION_PREFIX}BUSINESS_UNIT_KEY or set ${EXTENSION_SESSION_PREFIX}SHOPPER=customer`,
+        );
+      }
+      return { shopper: { kind: "anonymous" }, scope: shared, presentment };
+    case "customer":
+      if (!businessUnitKey) return { shopper: { kind: "customer" }, scope: shared, presentment };
+      if (!storeKey) {
+        throw new SessionEnvError(
+          `a Business Unit scope always includes its Store: set ${EXTENSION_SESSION_PREFIX}STORE_KEY too`,
+        );
+      }
+      return {
+        shopper: { kind: "customer" },
+        scope: { kind: "businessUnit", businessUnitKey, storeKey },
+        presentment,
+      };
+    default: {
+      const got = v("SHOPPER");
       throw new SessionEnvError(
-        `an anonymous shopper can't have a Business Unit: unset ${EXTENSION_SESSION_PREFIX}BUSINESS_UNIT_KEY or set ${EXTENSION_SESSION_PREFIX}SHOPPER=customer`,
+        `${EXTENSION_SESSION_PREFIX}SHOPPER must be 'anonymous' or 'customer' when any ${EXTENSION_SESSION_PREFIX}* is set (got ${got === undefined ? "nothing" : `'${got}'`})`,
       );
     }
-    if (storeKey === undefined) {
-      throw new SessionEnvError(
-        `a Business Unit scope always includes its Store: set ${EXTENSION_SESSION_PREFIX}STORE_KEY too`,
-      );
-    }
-    scope = { kind: "businessUnit", businessUnitKey, storeKey };
-  } else if (storeKey !== undefined) {
-    scope = { kind: "store", storeKey };
   }
+}
 
-  const [locale, currency, country] = [v("LOCALE"), v("CURRENCY"), v("COUNTRY")];
-  const set = [locale, currency, country].filter((x) => x !== undefined).length;
-  if (set !== 0 && set !== 3) {
-    throw new SessionEnvError(
-      `set all of ${EXTENSION_SESSION_PREFIX}LOCALE, _CURRENCY and _COUNTRY, or none of them`,
-    );
+/** What the shell set, captured before any `.env` is loaded. */
+export type ShellEnv = {
+  config: Readonly<Record<string, string>>;
+  sessionEnv: Readonly<Record<string, string>>;
+};
+
+/** One snapshot of what `serve` hands resolvers. */
+export type DevState = {
+  config: Readonly<Record<string, string>>;
+  session: SessionContext | undefined;
+};
+
+/**
+ * Merge a `.env` under the shell. Config merges per key; the session is taken as a whole
+ * from the shell when it sets any `EXTENSION_SESSION_*`, else from the file, so one
+ * session is never stitched from both. Throws SessionEnvError and returns nothing partial.
+ */
+export function resolveDevState(fileEnv: Record<string, string>, shell: ShellEnv): DevState {
+  const sessionEnv =
+    Object.keys(shell.sessionEnv).length > 0 ? shell.sessionEnv : pickSessionEnv(fileEnv);
+  return {
+    config: { ...extensionConfigFromEnv(fileEnv), ...shell.config },
+    session: extensionSessionFromEnv(sessionEnv),
+  };
+}
+
+/** One line for the startup and reload logs. */
+export function describeSession(session: SessionContext | undefined): string {
+  if (!session) return "undefined (set EXTENSION_SESSION_* to fake one)";
+  const { scope } = session;
+  let where = "no scope";
+  if (scope.kind === "store") where = `Store ${scope.storeKey}`;
+  if (scope.kind === "businessUnit") {
+    where = `Business Unit ${scope.businessUnitKey} (Store ${scope.storeKey})`;
   }
-  const presentment = set === 3 ? { locale: locale!, currency: currency!, country: country! } : null;
-
-  return { shopper: { kind: shopperKind }, scope, presentment };
+  const p = session.presentment;
+  const presentment = p ? `${p.locale}/${p.currency}/${p.country}` : "no presentment";
+  return `${session.shopper.kind}, ${where}, ${presentment}`;
 }
