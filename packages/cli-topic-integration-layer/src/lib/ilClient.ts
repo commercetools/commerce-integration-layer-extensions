@@ -274,7 +274,11 @@ export async function fetchExtensionRuntime(
   if (!res.ok) {
     throw new Error(`GET extension/runtime failed (${res.status}): ${text}`);
   }
-  return parseExtensionRuntime(JSON.parse(text));
+  try {
+    return parseExtensionRuntime(JSON.parse(text));
+  } catch {
+    return { kind: "unreported" };
+  }
 }
 
 export function parseExtensionRuntime(body: unknown): ExtensionRuntime {

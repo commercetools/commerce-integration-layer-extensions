@@ -101,14 +101,13 @@ export default class ExtensionValidate extends IntegrationLayerCommand {
     }
 
     if (flags.skip === "remote") return;
+    const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
     if (typeDefs === null) {
       this.log("· no GraphQL subgraph in this bundle — nothing to compose remotely.");
-      return;
+    } else {
+      const result = await remoteValidate(baseUrl, projectKey, authFetch, typeDefs);
+      if (!this.reportRemote(result)) this.error("remote validation failed.");
     }
-
-    const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
-    const result = await remoteValidate(baseUrl, projectKey, authFetch, typeDefs);
-    if (!this.reportRemote(result)) this.error("remote validation failed.");
     // Advisory only: a failed read mustn't fail a validation that passed.
     const runtime = await fetchExtensionRuntime(baseUrl, projectKey, authFetch).catch(
       () => ({ kind: "unreported" }) as const,

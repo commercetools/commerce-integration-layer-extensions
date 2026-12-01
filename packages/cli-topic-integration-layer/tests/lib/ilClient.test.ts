@@ -397,6 +397,15 @@ describe("fetchExtensionRuntime", () => {
       fetchExtensionRuntime(BASE, PROJECT, stubFetch(new Response("boom", { status: 503 }))),
     ).rejects.toThrow("503");
   });
+
+  it("reads a body that isn't JSON as unreported", async () => {
+    const runtime = await fetchExtensionRuntime(
+      BASE,
+      PROJECT,
+      stubFetch(new Response("", { status: 200 })),
+    );
+    expect(runtime).toEqual({ kind: "unreported" });
+  });
 });
 
 describe("parseExtensionRuntime", () => {
