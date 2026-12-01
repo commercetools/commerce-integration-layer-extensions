@@ -46,6 +46,18 @@ describe("validateBundle contribution check", () => {
     ).rejects.toThrow(/_service/);
   });
 
+  it.each([
+    ["type Query { hello: String _extensionBundle: String }"],
+    ["type Query { hello: String } extend type Query { _extensionBundle: String }"],
+  ])("rejects a bundle that declares the reserved Query._extensionBundle: %s", async (typeDefs) => {
+    await expect(
+      validate(
+        "reserved-field",
+        `module.exports = { typeDefs: ${JSON.stringify(typeDefs)}, resolvers: {} };`,
+      ),
+    ).rejects.toThrow("Query._extensionBundle");
+  });
+
   it("accepts a subgraph bundle and reports its resolver roots", async () => {
     const result = await validate(
       "subgraph",

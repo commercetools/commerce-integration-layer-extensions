@@ -45,6 +45,9 @@ type ExtensionModule = {
   hooks?: unknown;
 };
 
+// Matches PROVENANCE_FIELD_NAME in the extensions sandbox (provenanceField.ts).
+const PROVENANCE_FIELD = "_extensionBundle";
+
 const API_EXTENSION_ACTIONS = new Set(['Create', 'Update']);
 
 /**
@@ -167,6 +170,13 @@ export async function validateBundle(
   } catch (err) {
     throw new BundleValidationError(
       `\`typeDefs\` does not build into a valid schema: ${(err as Error).message}`,
+    );
+  }
+
+  // The sandbox injects this field into every subgraph and refuses a bundle that declares it.
+  if (schema.getQueryType()?.getFields()[PROVENANCE_FIELD]) {
+    throw new BundleValidationError(
+      `\`typeDefs\` must not declare \`Query.${PROVENANCE_FIELD}\`: the platform provides it`,
     );
   }
 
