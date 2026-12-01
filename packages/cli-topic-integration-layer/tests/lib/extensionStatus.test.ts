@@ -25,7 +25,8 @@ describe("activationNote", () => {
   it.each<[ExtensionRuntime, string | null]>([
     [{ kind: "absent" }, NOT_ACTIVATED],
     [{ kind: "unreported" }, NOT_ACTIVATED_HINT],
-    [{ kind: "provisioning", status: "Pending" }, null],
+    [{ kind: "provisioning", status: "Deploying" }, null],
+    [{ kind: "provisioning", status: "Failed" }, null],
     [ready, null],
   ])("%j → %s", (runtime, note) => {
     expect(activationNote(runtime)).toBe(note);
@@ -83,6 +84,9 @@ describe("describeStatus", () => {
       "runtime:    ready (Failed)",
     );
     expect(status(pendingServed)).not.toContain("Experience API");
+    expect(status(pendingServed, { kind: "provisioning", status: "Failed" })).toContain(
+      "runtime:    no URL yet (Failed)",
+    );
   });
 
   it("says nothing is served when served is null", () => {
