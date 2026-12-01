@@ -52,10 +52,10 @@ describe("extensionSessionFromEnv", () => {
 });
 
 describe("pickSessionEnv", () => {
-  it("keeps only the non-empty EXTENSION_SESSION_* keys", () => {
+  it("keeps the EXTENSION_SESSION_* keys that are set, empty ones included", () => {
     expect(
       pickSessionEnv({ EXTENSION_SESSION_SHOPPER: "customer", EXTENSION_SESSION_LOCALE: "", PATH: "/bin" }),
-    ).toEqual({ EXTENSION_SESSION_SHOPPER: "customer" });
+    ).toEqual({ EXTENSION_SESSION_SHOPPER: "customer", EXTENSION_SESSION_LOCALE: "" });
   });
 });
 
@@ -76,6 +76,25 @@ describe("resolveDevState", () => {
       { config: {}, sessionEnv: { EXTENSION_SESSION_SHOPPER: "anonymous" } },
     );
     expect(state.session).toEqual({ shopper: { kind: "anonymous" }, scope: { kind: "none" }, presentment: null });
+  });
+
+  it("lets an empty shell variable take the session over from the file", () => {
+    const fileSession = {
+      EXTENSION_SESSION_SHOPPER: "customer",
+      EXTENSION_SESSION_STORE_KEY: "de",
+      EXTENSION_SESSION_BUSINESS_UNIT_KEY: "acme",
+    };
+    const shell = { config: {}, sessionEnv: pickSessionEnv({ EXTENSION_SESSION_BUSINESS_UNIT_KEY: "" }) };
+    expect(resolveDevState(fileSession, shell).session).toBeUndefined();
+    const storeOnly = pickSessionEnv({
+      EXTENSION_SESSION_SHOPPER: "customer",
+      EXTENSION_SESSION_STORE_KEY: "de",
+      EXTENSION_SESSION_BUSINESS_UNIT_KEY: "",
+    });
+    expect(resolveDevState(fileSession, { config: {}, sessionEnv: storeOnly }).session?.scope).toEqual({
+      kind: "store",
+      storeKey: "de",
+    });
   });
 
   it("takes the session from the file when the shell sets none", () => {

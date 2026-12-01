@@ -369,8 +369,8 @@ EXTENSION_SESSION_CURRENCY=EUR
 EXTENSION_SESSION_COUNTRY=DE
 ```
 
-If the shell sets any `EXTENSION_SESSION_*`, the session comes from the shell alone and the
-file's are ignored, so one session is never pieced together from both. `serve` refuses a
+If the shell sets any `EXTENSION_SESSION_*`, even to an empty value, the session comes from
+the shell alone and the file's are ignored, so one session is never pieced together from both. `serve` refuses a
 combination the platform never sends, such as an anonymous shopper with a Business Unit. A
 refused edit to the file keeps the previous `ctx.config` and `ctx.session` and logs why. This also
 applies under `--gateway` and `--all`: the session comes from these variables, not from the

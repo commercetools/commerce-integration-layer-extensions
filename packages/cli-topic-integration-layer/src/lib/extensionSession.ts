@@ -35,12 +35,15 @@ export class SessionEnvError extends Error {
   }
 }
 
-/** The `EXTENSION_SESSION_*` entries of an env-shaped record, empty values dropped. */
+/**
+ * The `EXTENSION_SESSION_*` entries of an env-shaped record. An empty value is kept: it
+ * still marks the variable as set, so a shell `X=` takes the session over from the file.
+ */
 export function pickSessionEnv(env: Record<string, string | undefined>): Record<string, string> {
   const picked: Record<string, string> = {};
   for (const key of KEYS) {
     const value = env[EXTENSION_SESSION_PREFIX + key];
-    if (value) picked[EXTENSION_SESSION_PREFIX + key] = value;
+    if (value !== undefined) picked[EXTENSION_SESSION_PREFIX + key] = value;
   }
   return picked;
 }
@@ -53,9 +56,9 @@ export function pickSessionEnv(env: Record<string, string | undefined>): Record<
 export function extensionSessionFromEnv(
   env: Record<string, string | undefined>,
 ): SessionContext | undefined {
-  const picked = pickSessionEnv(env);
-  if (Object.keys(picked).length === 0) return undefined;
-  const v = (key: (typeof KEYS)[number]) => picked[EXTENSION_SESSION_PREFIX + key];
+  // Empty reads as unset.
+  const v = (key: (typeof KEYS)[number]) => env[EXTENSION_SESSION_PREFIX + key] || undefined;
+  if (KEYS.every((key) => v(key) === undefined)) return undefined;
 
   const [locale, currency, country] = [v("LOCALE"), v("CURRENCY"), v("COUNTRY")];
   let presentment: Presentment | null = null;
