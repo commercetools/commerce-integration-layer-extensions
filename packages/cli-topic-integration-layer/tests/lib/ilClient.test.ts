@@ -7,6 +7,8 @@ import {
   patchConfig,
   invokeDeployedApiExtension,
   fetchBundleSource,
+  fetchExtensionRuntime,
+  parseExtensionRuntime,
   fetchDeployedApiSchemaSdl,
   fetchPublicApiSchemaSdl,
   type AuthFetch,
@@ -377,5 +379,45 @@ describe("fetchDeployedApiSchemaSdl", () => {
   it("keeps the status and body of a 404 from a server without the route", async () => {
     const authFetch = stubFetch(new Response("Cannot GET /my-project/main/schema/api", { status: 404 }));
     await expect(fetchDeployedApiSchemaSdl(BASE, PROJECT, authFetch)).rejects.toThrow(/404.*Cannot GET/);
+  });
+});
+
+describe("fetchExtensionRuntime", () => {
+  it("reads an older server's 404 as unreported", async () => {
+    const runtime = await fetchExtensionRuntime(
+      BASE,
+      PROJECT,
+      stubFetch(new Response("", { status: 404 })),
+    );
+    expect(runtime).toEqual({ kind: "unreported" });
+  });
+
+  it("throws on other errors", async () => {
+    await expect(
+      fetchExtensionRuntime(BASE, PROJECT, stubFetch(new Response("boom", { status: 503 }))),
+    ).rejects.toThrow("503");
+  });
+
+  it("reads a body that isn't JSON as unreported", async () => {
+    const runtime = await fetchExtensionRuntime(
+      BASE,
+      PROJECT,
+      stubFetch(new Response("", { status: 200 })),
+    );
+    expect(runtime).toEqual({ kind: "unreported" });
+  });
+});
+
+describe("parseExtensionRuntime", () => {
+  it.each([
+    [{ kind: "absent" }, { kind: "absent" }],
+    [{ kind: "ready", status: "Deployed" }, { kind: "ready", status: "Deployed" }],
+    [{ kind: "provisioning", status: "Queued" }, { kind: "provisioning", status: "Queued" }],
+    [{}, { kind: "unreported" }],
+    [null, { kind: "unreported" }],
+    [{ kind: "ready" }, { kind: "unreported" }],
+    [{ kind: "unhealthy", status: "Failed" }, { kind: "unreported" }],
+  ])("%j → %j", (body, runtime) => {
+    expect(parseExtensionRuntime(body)).toEqual(runtime);
   });
 });

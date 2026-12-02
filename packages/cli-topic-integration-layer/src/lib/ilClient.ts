@@ -250,6 +250,46 @@ export async function fetchExtensionMeta(
   return JSON.parse(text) as ExtensionMeta;
 }
 
+/**
+ * What can load the project's bundle: `absent` until the Experience API is activated,
+ * `unreported` from a Commerce Integration Layer that predates the route or answers in a
+ * shape this CLI doesn't know. `status` is
+ * Connect's deployment status, free-form.
+ */
+export type ExtensionRuntime =
+  | { kind: "absent" }
+  | { kind: "provisioning" | "ready"; status: string }
+  | { kind: "unreported" };
+
+/** The project's extension runtime (`GET …/extension/runtime`). */
+export async function fetchExtensionRuntime(
+  baseUrl: string,
+  projectKey: string,
+  authFetch: AuthFetch,
+): Promise<ExtensionRuntime> {
+  const url = `${projectUrl(baseUrl, projectKey)}/extension/runtime`;
+  const res = await authFetch(url, { headers: { accept: "application/json" } });
+  if (res.status === 404) return { kind: "unreported" };
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`GET extension/runtime failed (${res.status}): ${text}`);
+  }
+  try {
+    return parseExtensionRuntime(JSON.parse(text));
+  } catch {
+    return { kind: "unreported" };
+  }
+}
+
+export function parseExtensionRuntime(body: unknown): ExtensionRuntime {
+  const r = body as { kind?: unknown; status?: unknown } | null;
+  if (r?.kind === "absent") return { kind: "absent" };
+  if ((r?.kind === "provisioning" || r?.kind === "ready") && typeof r.status === "string") {
+    return { kind: r.kind, status: r.status };
+  }
+  return { kind: "unreported" };
+}
+
 /** The stored bundle's bytes plus the provenance the download route carries in headers. */
 export interface DownloadedBundle {
   /** The raw bundle bytes, read as an ArrayBuffer so a binary/compressed blob round-trips exactly. */

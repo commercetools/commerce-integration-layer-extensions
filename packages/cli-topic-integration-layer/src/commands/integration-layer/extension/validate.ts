@@ -2,7 +2,12 @@ import { Flags } from "@oclif/core";
 import { defaultEntry, defaultOutfile } from "../../../lib/tooling/build.js";
 import { bundleForFlags } from "../../../lib/tooling/extensions.js";
 import { validateBundle, BundleValidationError } from "../../../lib/tooling/validateBundle.js";
-import { remoteValidate, type RemoteValidationResult } from "../../../lib/ilClient.js";
+import {
+  fetchExtensionRuntime,
+  remoteValidate,
+  type RemoteValidationResult,
+} from "../../../lib/ilClient.js";
+import { NOT_ACTIVATED } from "../../../lib/extensionStatus.js";
 import { IntegrationLayerCommand } from "../../../lib/base.js";
 
 export default class ExtensionValidate extends IntegrationLayerCommand {
@@ -96,13 +101,17 @@ export default class ExtensionValidate extends IntegrationLayerCommand {
     }
 
     if (flags.skip === "remote") return;
+    const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
     if (typeDefs === null) {
       this.log("· no GraphQL subgraph in this bundle — nothing to compose remotely.");
-      return;
+    } else {
+      const result = await remoteValidate(baseUrl, projectKey, authFetch, typeDefs);
+      if (!this.reportRemote(result)) this.error("remote validation failed.");
     }
-
-    const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
-    const result = await remoteValidate(baseUrl, projectKey, authFetch, typeDefs);
-    if (!this.reportRemote(result)) this.error("remote validation failed.");
+    // Advisory only: a failed read mustn't fail a validation that passed.
+    const runtime = await fetchExtensionRuntime(baseUrl, projectKey, authFetch).catch(
+      () => ({ kind: "unreported" }) as const,
+    );
+    if (runtime.kind === "absent") this.logToStderr(`⚠ ${NOT_ACTIVATED}`);
   }
 }
