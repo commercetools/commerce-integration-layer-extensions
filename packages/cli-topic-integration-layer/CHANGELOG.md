@@ -1,5 +1,18 @@
 # @commercetools/cli-topic-integration-layer
 
+## 1.4.0
+
+### Minor Changes
+
+- ccd011b: `extension push`, `validate` and `status` say when the Experience API isn't activated, so nothing loads the bundle yet. `push` then stores the bundle without waiting for it to load. `status` shows the runtime and no longer reports a pending version as served. With a Commerce Integration Layer that can't report its runtime yet, they show a hint instead.
+- 5159a29: `schema fetch --public` prints the Project's public API schema, the schema a shopper can query, with no hidden fields.
+
+### Patch Changes
+
+- d43c53c: `extension build --all` produces a bundle that the extension can load. Before, the combined bundle carried the federation `_service` field, and loading failed with "Field "Query.\_service" can only be defined once". `extension validate` now also refuses such a bundle.
+- 8506716: `extension serve --gateway` and `--all` reach the Commerce Integration Layer's core subgraph through the Extensions edge (`/<project>/main/subgraph/graphql`), authenticated with your login. `--integration-layer-url` now redirects these calls too. Session minting stays on the Identity API host.
+- bdc3f23: `extension validate` and `extension push` refuse a bundle whose `typeDefs` declare `Query._extensionBundle`. The platform provides that field, so such a bundle passed locally and then failed to load after the push.
+
 ## 1.3.1
 
 ### Patch Changes
