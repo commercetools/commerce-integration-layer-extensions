@@ -125,6 +125,7 @@ always wins:
 | Var | What it is |
 | --- | --- |
 | `INTEGRATION_LAYER_URL` | Override the extensions edge. Normally unset — it's derived from your login Region ([details](docs/cli.md#which-host-each-command-talks-to)) |
+| `EXTENSION_SESSION_*` | Local-only: fakes `ctx.session` for `serve` (`SHOPPER`, `STORE_KEY`, `BUSINESS_UNIT_KEY`, `LOCALE`, `CURRENCY`, `COUNTRY`), hot-reloaded like the config ([details](docs/authoring.md#a-fake-ctxsession)) |
 | `EXTENSION_CONFIG_<KEY>` | Local-only: feeds `ctx.config.<KEY>` to `serve` and `invoke-api-extension`, which have no Commerce Integration Layer to read config from. `serve` hot-reloads edits ([details](docs/authoring.md#local-development)) |
 
 To target another Project, log in with a different `--project-key`, or pass

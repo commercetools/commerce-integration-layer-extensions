@@ -221,7 +221,37 @@ export const typeDefs = \`
 interface ExtensionContext {
   now(): number;
   config: Readonly<Record<string, string>>;
+  // The shopper's session. Absent on hooks, API Extensions, and requests without a
+  // verified session. Only a \`businessUnit\` scope can restrict access.
+  session?: SessionContext;
 }
+
+type Presentment = {
+  readonly locale: string;
+  readonly currency: string;
+  readonly country: string;
+};
+type StoreScope =
+  | { readonly kind: "none" }
+  | { readonly kind: "store"; readonly storeKey: string };
+// Only a signed-in customer can have a Business Unit scope.
+type SessionContext =
+  | {
+      readonly shopper: { readonly kind: "anonymous" };
+      readonly scope: StoreScope;
+      readonly presentment: Presentment | null;
+    }
+  | {
+      readonly shopper: { readonly kind: "customer" };
+      readonly scope:
+        | StoreScope
+        | {
+            readonly kind: "businessUnit";
+            readonly businessUnitKey: string;
+            readonly storeKey: string;
+          };
+      readonly presentment: Presentment | null;
+    };
 
 export const resolvers = {
   Query: {

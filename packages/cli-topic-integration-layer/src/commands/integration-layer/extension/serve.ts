@@ -51,6 +51,15 @@ import {
 } from "../../../lib/tooling/sandboxFetch.js";
 import { extensionConfigFromEnv } from "../../../lib/extensionConfig.js";
 import {
+  SessionEnvError,
+  describeSession,
+  pickSessionEnv,
+  resolveDevState,
+  type DevState,
+  type SessionContext,
+  type ShellEnv,
+} from "../../../lib/extensionSession.js";
+import {
   parseEnvFile,
   resolveEnvFileLocation,
   watchEnvFile,
@@ -61,16 +70,17 @@ import {
 interface ExtensionContext {
   now(): number;
   config: Readonly<Record<string, string>>;
+  session?: SessionContext;
 }
 
 /**
  * Local stand-in for the runtime's per-call context. `config` is the caller's current
  * `ctx.config` snapshot — sourced from `EXTENSION_CONFIG_*` in the environment and any
- * `.env` / `--env-file`, and hot-reloaded on file change (see `refreshExtensionConfig`).
+ * `.env` / `--env-file`, and hot-reloaded on file change (see `refresh`).
  * There is no Commerce Integration Layer to read the project's stored config from.
  */
-function devContext(config: Readonly<Record<string, string>>): ExtensionContext {
-  return { now: () => Date.now(), config };
+function devContext({ config, session }: DevState): ExtensionContext {
+  return { now: () => Date.now(), config, ...(session ? { session } : {}) };
 }
 
 /** The loaded bundle's federation subgraph schema plus its raw SDL. */
@@ -119,20 +129,16 @@ export default class ExtensionServe extends IntegrationLayerCommand {
   protected override authorized = false;
 
   /**
-   * `EXTENSION_CONFIG_*` taken from the REAL shell, captured in {@link init} before the
-   * base class loads any `.env` into `process.env`. Kept separate so a hot-reload can
-   * preserve "shell wins over file" — the same precedence as Node's `loadEnvFile` and
-   * the rest of the toolchain — instead of letting an edited file shadow an explicit
-   * `EXTENSION_CONFIG_… pnpm dev`.
+   * `EXTENSION_CONFIG_*` / `EXTENSION_SESSION_*` from the REAL shell, captured in {@link init}
+   * before the base class loads any `.env`, so a hot-reload keeps "shell wins over file".
    */
-  private shellExtensionConfig: Readonly<Record<string, string>> = {};
+  private shell: ShellEnv = { config: {}, sessionEnv: {} };
 
   /**
-   * The live `ctx.config` the running server hands resolvers. Recomputed on every
-   * `.env` change; the yoga context factories read it fresh per request, so a reload
-   * applies with no restart.
+   * What resolvers get, replaced whole on every valid `.env` change; the yoga context
+   * factories read it per request, so a reload applies with no restart.
    */
-  private currentExtensionConfig: Readonly<Record<string, string>> = {};
+  private current: DevState = { config: {}, session: undefined };
 
   /** Stops watching the `.env` file on shutdown. */
   private envWatcherClose?: () => void;
@@ -140,36 +146,49 @@ export default class ExtensionServe extends IntegrationLayerCommand {
   protected override async init(): Promise<void> {
     // Snapshot the shell's EXTENSION_CONFIG_* BEFORE super.init() (which loads the
     // `.env` into process.env), so the hot-reload merge below can keep shell precedence.
-    this.shellExtensionConfig = extensionConfigFromEnv({ ...process.env });
+    this.shell = {
+      config: extensionConfigFromEnv({ ...process.env }),
+      sessionEnv: pickSessionEnv({ ...process.env }),
+    };
     await super.init();
   }
 
-  /**
-   * Merge the current `.env` (file) config under the shell config (shell wins) into
-   * {@link currentExtensionConfig}. Called once at startup and again on each file change.
-   */
-  private refreshExtensionConfig(location: EnvFileLocation): void {
-    const fileConfig = extensionConfigFromEnv(parseEnvFile(location.path));
-    this.currentExtensionConfig = { ...fileConfig, ...this.shellExtensionConfig };
+  /** Re-read the `.env`; an invalid session leaves {@link current} untouched. */
+  private refresh(location: EnvFileLocation, onInvalid: (err: SessionEnvError) => void): void {
+    try {
+      this.current = resolveDevState(parseEnvFile(location.path), this.shell);
+    } catch (err) {
+      if (!(err instanceof SessionEnvError)) throw err;
+      onInvalid(err);
+    }
   }
 
   /**
-   * Wire up local `ctx.config`: compute it from the shell + the resolved `.env`, then
-   * watch that file and hot-reload on change. Shared by both single and `--all` serve.
-   * Returns the startup log line describing what's being watched (if anything).
+   * Wire up local `ctx.config` / `ctx.session`: compute them from the shell + the resolved
+   * `.env`, then watch that file and hot-reload on change. Shared by single and `--all`
+   * serve. Returns the startup log lines.
    */
   private startExtensionConfig(): string {
     const location = resolveEnvFileLocation();
-    this.refreshExtensionConfig(location);
+    this.refresh(location, (err) => this.error(err.message));
     this.envWatcherClose = watchEnvFile(location.path, () => {
-      this.refreshExtensionConfig(location);
-      const keys = Object.keys(this.currentExtensionConfig);
+      let applied = true;
+      this.refresh(location, (err) => {
+        applied = false;
+        this.warn(`${err.message} — kept the previous ctx.config and ctx.session`);
+      });
+      if (!applied) return;
+      const keys = Object.keys(this.current.config);
       this.log(
         `↻ reloaded ${location.path} — ctx.config now has ${keys.length} key(s)` +
-          (keys.length ? `: ${keys.join(", ")}` : ""),
+          (keys.length ? `: ${keys.join(", ")}` : "") +
+          `; ctx.session is ${describeSession(this.current.session)}`,
       );
     });
-    return `   watching ${location.path} — edit EXTENSION_CONFIG_* to hot-reload ctx.config`;
+    return (
+      `   watching ${location.path} — edit EXTENSION_CONFIG_* / EXTENSION_SESSION_* to hot-reload ctx.config / ctx.session\n` +
+      `   ctx.session is ${describeSession(this.current.session)}`
+    );
   }
 
   static override flags = {
@@ -378,7 +397,7 @@ export default class ExtensionServe extends IntegrationLayerCommand {
     // /_extension when the gateway owns /graphql.
     const subgraphYoga = createYoga({
       schema: () => subgraphSchema!,
-      context: () => devContext(this.currentExtensionConfig),
+      context: () => devContext(this.current),
       graphqlEndpoint: subgraphPath,
       landingPage: false,
       maskedErrors: false,
@@ -610,7 +629,7 @@ export default class ExtensionServe extends IntegrationLayerCommand {
     // hot-reload applies with no restart.
     const subgraphYoga = createYoga({
       schema: () => combinedSchema!,
-      context: () => devContext(this.currentExtensionConfig),
+      context: () => devContext(this.current),
       graphqlEndpoint: "/_extension",
       landingPage: false,
       maskedErrors: false,
