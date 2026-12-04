@@ -49,6 +49,13 @@ describe("extensionSessionFromEnv", () => {
     expect(() => extensionSessionFromEnv(env(vars))).toThrow(SessionEnvError);
     expect(() => extensionSessionFromEnv(env(vars))).toThrow(named);
   });
+
+  it("uppercases the currency, as the router does", () => {
+    const session = extensionSessionFromEnv(
+      env({ SHOPPER: "anonymous", LOCALE: "de-DE", CURRENCY: "eur", COUNTRY: "DE" }),
+    );
+    expect(session?.presentment?.currency).toBe("EUR");
+  });
 });
 
 describe("pickSessionEnv", () => {

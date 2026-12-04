@@ -78,7 +78,10 @@ export function extensionSessionFromEnv(
 
   const [locale, currency, country] = [v("LOCALE"), v("CURRENCY"), v("COUNTRY")];
   let presentment: Presentment | null = null;
-  if (locale && currency && country) presentment = { locale, currency, country };
+  // The router uppercases the currency before signing the session; match it.
+  if (locale && currency && country) {
+    presentment = { locale, currency: currency.toUpperCase(), country };
+  }
   else if (locale || currency || country) {
     throw new SessionEnvError(
       `set all of ${EXTENSION_SESSION_PREFIX}LOCALE, _CURRENCY and _COUNTRY, or none of them`,
