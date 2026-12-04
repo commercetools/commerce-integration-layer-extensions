@@ -297,14 +297,30 @@ Merchant Center and in every log line is worse than none.
 A subgraph resolver receives `ctx.session`, the context of the shopper's session:
 
 ```ts
-type Presentment = { locale: string; currency: string; country: string };
-type StoreScope = { kind: "none" } | { kind: "store"; storeKey: string };
+type Presentment = {
+  readonly locale: string;
+  readonly currency: string;
+  readonly country: string;
+};
+type StoreScope =
+  | { readonly kind: "none" }
+  | { readonly kind: "store"; readonly storeKey: string };
 type SessionContext =
-  | { shopper: { kind: "anonymous" }; scope: StoreScope; presentment: Presentment | null }
   | {
-      shopper: { kind: "customer" };
-      scope: StoreScope | { kind: "businessUnit"; businessUnitKey: string; storeKey: string };
-      presentment: Presentment | null;
+      readonly shopper: { readonly kind: "anonymous" };
+      readonly scope: StoreScope;
+      readonly presentment: Presentment | null;
+    }
+  | {
+      readonly shopper: { readonly kind: "customer" };
+      readonly scope:
+        | StoreScope
+        | {
+            readonly kind: "businessUnit";
+            readonly businessUnitKey: string;
+            readonly storeKey: string;
+          };
+      readonly presentment: Presentment | null;
     };
 ```
 
@@ -354,6 +370,16 @@ resolver. A variable set in the shell still wins over the file, so an inline
 `EXTENSION_CONFIG_… pnpm dev` isn't shadowed by a later file edit; to change one of those,
 restart.
 
+You can still set them inline on the shell, and `invoke-api-extension` also takes them as
+`--config BLOCKED_SKU=NO-SELL` (repeatable).
+
+For API Extensions specifically, `invoke-api-extension` fires a *synthetic* payload at
+your handlers offline. To debug the **real** flow — a live cart/order write in the Project
+reaching your machine, with a debugger attached — use `serve-api-extension`: it serves the
+handlers over HTTP and registers a commercetools API Extension pointing at a tunnel you
+supply. It refuses to run against a Project that already has an Extension and deletes what
+it registers on exit; see the [CLI reference](cli.md#extension-serve-api-extension).
+
 #### A fake `ctx.session`
 
 Locally `ctx.session` is `undefined` unless you set `EXTENSION_SESSION_*`, in the same
@@ -375,16 +401,6 @@ combination the platform never sends, such as an anonymous shopper with a Busine
 refused edit to the file keeps the previous `ctx.config` and `ctx.session` and logs why. This also
 applies under `--gateway` and `--all`: the session comes from these variables, not from the
 gateway's own session.
-
-You can still set them inline on the shell, and `invoke-api-extension` also takes them as
-`--config BLOCKED_SKU=NO-SELL` (repeatable).
-
-For API Extensions specifically, `invoke-api-extension` fires a *synthetic* payload at
-your handlers offline. To debug the **real** flow — a live cart/order write in the Project
-reaching your machine, with a debugger attached — use `serve-api-extension`: it serves the
-handlers over HTTP and registers a commercetools API Extension pointing at a tunnel you
-supply. It refuses to run against a Project that already has an Extension and deletes what
-it registers on exit; see the [CLI reference](cli.md#extension-serve-api-extension).
 
 ### The configuration endpoint
 

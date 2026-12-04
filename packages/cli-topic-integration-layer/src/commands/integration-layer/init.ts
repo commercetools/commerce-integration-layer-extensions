@@ -226,15 +226,31 @@ interface ExtensionContext {
   session?: SessionContext;
 }
 
-type Presentment = { locale: string; currency: string; country: string };
-type StoreScope = { kind: "none" } | { kind: "store"; storeKey: string };
+type Presentment = {
+  readonly locale: string;
+  readonly currency: string;
+  readonly country: string;
+};
+type StoreScope =
+  | { readonly kind: "none" }
+  | { readonly kind: "store"; readonly storeKey: string };
 // Only a signed-in customer can have a Business Unit scope.
 type SessionContext =
-  | { shopper: { kind: "anonymous" }; scope: StoreScope; presentment: Presentment | null }
   | {
-      shopper: { kind: "customer" };
-      scope: StoreScope | { kind: "businessUnit"; businessUnitKey: string; storeKey: string };
-      presentment: Presentment | null;
+      readonly shopper: { readonly kind: "anonymous" };
+      readonly scope: StoreScope;
+      readonly presentment: Presentment | null;
+    }
+  | {
+      readonly shopper: { readonly kind: "customer" };
+      readonly scope:
+        | StoreScope
+        | {
+            readonly kind: "businessUnit";
+            readonly businessUnitKey: string;
+            readonly storeKey: string;
+          };
+      readonly presentment: Presentment | null;
     };
 
 export const resolvers = {

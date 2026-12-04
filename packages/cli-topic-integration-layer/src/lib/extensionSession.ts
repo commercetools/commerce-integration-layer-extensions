@@ -1,19 +1,35 @@
 import { extensionConfigFromEnv } from "./extensionConfig.js";
 
-export type Presentment = { locale: string; currency: string; country: string };
-type SharedScope = { kind: "none" } | { kind: "store"; storeKey: string };
-type BusinessUnitScope = { kind: "businessUnit"; businessUnitKey: string; storeKey: string };
+export type Presentment = {
+  readonly locale: string;
+  readonly currency: string;
+  readonly country: string;
+};
+type SharedScope =
+  | { readonly kind: "none" }
+  | { readonly kind: "store"; readonly storeKey: string };
+type BusinessUnitScope = {
+  readonly kind: "businessUnit";
+  readonly businessUnitKey: string;
+  readonly storeKey: string;
+};
 
 /**
  * `ctx.session`: the shopper's session context a deployed subgraph resolver receives.
- * Matches `SessionContext` in the extensions sandbox (`auth/sessionContext.ts` in octolog).
+ * Matches `SessionContext` in the extensions sandbox (`auth/sessionContext.ts` in octolog),
+ * readonly included; {@link resolveDevState} also freezes it, since `serve` shares one
+ * object across requests.
  */
 export type SessionContext =
-  | { shopper: { kind: "anonymous" }; scope: SharedScope; presentment: Presentment | null }
   | {
-      shopper: { kind: "customer" };
-      scope: SharedScope | BusinessUnitScope;
-      presentment: Presentment | null;
+      readonly shopper: { readonly kind: "anonymous" };
+      readonly scope: SharedScope;
+      readonly presentment: Presentment | null;
+    }
+  | {
+      readonly shopper: { readonly kind: "customer" };
+      readonly scope: SharedScope | BusinessUnitScope;
+      readonly presentment: Presentment | null;
     };
 
 export const EXTENSION_SESSION_PREFIX = "EXTENSION_SESSION_";
@@ -124,8 +140,17 @@ export function resolveDevState(fileEnv: Record<string, string>, shell: ShellEnv
     Object.keys(shell.sessionEnv).length > 0 ? shell.sessionEnv : pickSessionEnv(fileEnv);
   return {
     config: { ...extensionConfigFromEnv(fileEnv), ...shell.config },
-    session: extensionSessionFromEnv(sessionEnv),
+    session: deepFreeze(extensionSessionFromEnv(sessionEnv)),
   };
+}
+
+/** Freeze a plain-data value in place, all the way down. */
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object") {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
 }
 
 /** One line for the startup and reload logs. */

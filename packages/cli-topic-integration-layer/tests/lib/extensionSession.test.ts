@@ -102,6 +102,16 @@ describe("resolveDevState", () => {
     expect(state.session?.shopper.kind).toBe("customer");
   });
 
+  it("freezes the session, which serve shares across requests", () => {
+    const { session } = resolveDevState(
+      { EXTENSION_SESSION_SHOPPER: "customer", EXTENSION_SESSION_STORE_KEY: "de" },
+      noShell,
+    );
+    expect(Object.isFrozen(session)).toBe(true);
+    expect(Object.isFrozen(session?.scope)).toBe(true);
+    expect(Object.isFrozen(session?.shopper)).toBe(true);
+  });
+
   it("throws instead of returning new config with an invalid session", () => {
     expect(() =>
       resolveDevState({ EXTENSION_CONFIG_A: "new", EXTENSION_SESSION_SHOPPER: "guest" }, noShell),
