@@ -14,3 +14,4 @@ export {
   type ExtensionContext,
   type ExtensionInput,
 } from "./lib/tooling/apiExtension.js";
+export type { SessionContext } from "./lib/extensionSession.js";

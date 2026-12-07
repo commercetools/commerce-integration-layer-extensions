@@ -292,6 +292,53 @@ EXTENSION_SOURCE_REVISION="$BUILD_ID" commercetools integration-layer extension 
 nothing to detect, either: a value is never invented, because a made-up revision in the
 Merchant Center and in every log line is worse than none.
 
+## `ctx.session`
+
+A subgraph resolver receives `ctx.session`, the context of the shopper's session:
+
+```ts
+type Presentment = {
+  readonly locale: string;
+  readonly currency: string;
+  readonly country: string;
+};
+type StoreScope =
+  | { readonly kind: "none" }
+  | { readonly kind: "store"; readonly storeKey: string };
+type SessionContext =
+  | {
+      readonly shopper: { readonly kind: "anonymous" };
+      readonly scope: StoreScope;
+      readonly presentment: Presentment | null;
+    }
+  | {
+      readonly shopper: { readonly kind: "customer" };
+      readonly scope:
+        | StoreScope
+        | {
+            readonly kind: "businessUnit";
+            readonly businessUnitKey: string;
+            readonly storeKey: string;
+          };
+      readonly presentment: Presentment | null;
+    };
+```
+
+Only a signed-in customer can have a `businessUnit` scope.
+
+The plugin exports this type (`import type { SessionContext } from "@commercetools/cli-topic-integration-layer"`).
+
+- It is `undefined` in hooks and API Extension handlers, which have no shopper, and on a
+  subgraph request without a verified session. Handle `undefined` everywhere you read it.
+- Only `scope.kind === "businessUnit"` can restrict access. Any session can choose a Store,
+  so a `store` scope says which Store the shopper browses, not what they may see.
+- Business Unit membership is checked when the shopper selects the unit. The unit stays in
+  the session until the token is reissued or expires, even if the Associate leaves it.
+- Check anything sensitive against the platform or the core subgraph at request time.
+- The shopper's identity, such as a Customer ID, is not exposed.
+
+To exercise it locally, see [A fake `ctx.session`](#a-fake-ctxsession).
+
 ## Configuration beyond the CLI
 
 The docs cover `ctx.config` and setting entries from the Merchant Center or the CLI.
@@ -332,6 +379,28 @@ reaching your machine, with a debugger attached — use `serve-api-extension`: i
 handlers over HTTP and registers a commercetools API Extension pointing at a tunnel you
 supply. It refuses to run against a Project that already has an Extension and deletes what
 it registers on exit; see the [CLI reference](cli.md#extension-serve-api-extension).
+
+#### A fake `ctx.session`
+
+Locally `ctx.session` is `undefined` unless you set `EXTENSION_SESSION_*`, in the same
+`.env` or the shell, hot-reloaded the same way:
+
+```bash
+# .env
+EXTENSION_SESSION_SHOPPER=customer          # anonymous | customer; required once any is set
+EXTENSION_SESSION_STORE_KEY=de
+EXTENSION_SESSION_BUSINESS_UNIT_KEY=acme    # needs SHOPPER=customer and a STORE_KEY
+EXTENSION_SESSION_LOCALE=de-DE              # LOCALE, CURRENCY and COUNTRY: all or none
+EXTENSION_SESSION_CURRENCY=EUR
+EXTENSION_SESSION_COUNTRY=DE
+```
+
+If the shell sets any `EXTENSION_SESSION_*`, even to an empty value, the session comes from
+the shell alone and the file's are ignored, so one session is never pieced together from both. `serve` refuses a
+combination the platform never sends, such as an anonymous shopper with a Business Unit. A
+refused edit to the file keeps the previous `ctx.config` and `ctx.session` and logs why. This also
+applies under `--gateway` and `--all`: the session comes from these variables, not from the
+gateway's own session.
 
 ### The configuration endpoint
 
