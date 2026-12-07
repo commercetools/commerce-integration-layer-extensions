@@ -111,12 +111,19 @@ describe("resolveDevState", () => {
 
   it("freezes the session, which serve shares across requests", () => {
     const { session } = resolveDevState(
-      { EXTENSION_SESSION_SHOPPER: "customer", EXTENSION_SESSION_STORE_KEY: "de" },
+      {
+        EXTENSION_SESSION_SHOPPER: "customer",
+        EXTENSION_SESSION_STORE_KEY: "de",
+        EXTENSION_SESSION_LOCALE: "de-DE",
+        EXTENSION_SESSION_CURRENCY: "EUR",
+        EXTENSION_SESSION_COUNTRY: "DE",
+      },
       noShell,
     );
     expect(Object.isFrozen(session)).toBe(true);
     expect(Object.isFrozen(session?.scope)).toBe(true);
     expect(Object.isFrozen(session?.shopper)).toBe(true);
+    expect(Object.isFrozen(session?.presentment)).toBe(true);
   });
 
   it("throws instead of returning new config with an invalid session", () => {

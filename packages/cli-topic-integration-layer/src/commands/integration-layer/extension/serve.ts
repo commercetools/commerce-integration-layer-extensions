@@ -144,8 +144,8 @@ export default class ExtensionServe extends IntegrationLayerCommand {
   private envWatcherClose?: () => void;
 
   protected override async init(): Promise<void> {
-    // Snapshot the shell's EXTENSION_CONFIG_* BEFORE super.init() (which loads the
-    // `.env` into process.env), so the hot-reload merge below can keep shell precedence.
+    // Snapshot the shell's EXTENSION_CONFIG_* and EXTENSION_SESSION_* BEFORE super.init()
+    // (which loads the `.env` into process.env), so the hot-reload merge below keeps shell precedence.
     this.shell = {
       config: extensionConfigFromEnv({ ...process.env }),
       sessionEnv: pickSessionEnv({ ...process.env }),
