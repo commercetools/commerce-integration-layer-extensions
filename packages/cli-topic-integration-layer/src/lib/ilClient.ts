@@ -199,8 +199,11 @@ export async function remoteValidate(
  * Upload the built bundle, replacing the project's stored one (`PUT …/extension/bundle`).
  *
  * `sourceRevision` (optional) records which of the integrator's revisions this build
- * came from; the Commerce Integration Layer stores it against the revision, shows it in the
- * Merchant Center, and hands it to the connector.
+ * came from. The Commerce Integration Layer stores it against the revision, shows it in
+ * the Merchant Center, and hands it to the connector.
+ *
+ * `allowBreakingChanges` (optional) records that the caller explicitly authorized
+ * breaking schema changes (`--force`) on this revision for the server-side publish gate.
  */
 export async function pushBundle(
   baseUrl: string,
@@ -209,6 +212,7 @@ export async function pushBundle(
   bundle: string,
   filename: string,
   sourceRevision?: string,
+  options?: { allowBreakingChanges?: boolean },
 ): Promise<ExtensionMeta> {
   const url = `${projectUrl(baseUrl, projectKey)}/extension/bundle`;
   const res = await authFetch(url, {
@@ -224,6 +228,7 @@ export async function pushBundle(
       ...(sourceRevision
         ? { "x-extension-source-revision": encodeURIComponent(sourceRevision) }
         : {}),
+      ...(options?.allowBreakingChanges ? { "x-extension-allow-breaking-changes": "true" } : {}),
     },
     body: bundle,
   });

@@ -78,7 +78,8 @@ export default class ExtensionPush extends IntegrationLayerCommand {
     }),
     force: Flags.boolean({
       char: "f",
-      description: "upload despite a failing REMOTE validation (the local check always hard-fails)",
+      description:
+        "upload despite a failing REMOTE validation and authorize breaking changes on publish (the local check always hard-fails)",
       default: false,
     }),
     // Provenance. The default is auto-detection from the working copy, so a plain
@@ -269,7 +270,15 @@ export default class ExtensionPush extends IntegrationLayerCommand {
 
     const url = `${projectUrl(baseUrl, projectKey)}/extension/bundle`;
     this.log(`Pushing extension bundle (${bundle.length} bytes) → ${url}`);
-    const meta = await pushBundle(baseUrl, projectKey, authFetch, bundle, filename, sourceRevision);
+    const meta = await pushBundle(
+      baseUrl,
+      projectKey,
+      authFetch,
+      bundle,
+      filename,
+      sourceRevision,
+      { allowBreakingChanges: flags.force },
+    );
     this.log(`✓ stored revision ${meta.version} (${meta.length} bytes, filename ${meta.filename ?? filename})`);
     if (meta.sourceRevision) {
       this.log(`  built from ${meta.sourceRevision}`);
