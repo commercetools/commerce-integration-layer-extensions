@@ -52,9 +52,12 @@ jobs:
         run: pnpm --filter @commercetools/cli-topic-integration-layer test
 
       - name: Install the commercetools CLI + link the vendored plugin
-        # @dev while the `plugins` command is only in the CLI's dev prerelease.
+        # Pin a stable CLI release and apply the same 24h release-age cutoff as
+        # pnpm-workspace.yaml (minimumReleaseAge: 1440), so half-published upstream
+        # releases (for example a Babel release mid-propagation) never break CI.
         run: |
-          npm install --global @commercetools/cli@dev
+          BEFORE="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          npm install --global --before="$BEFORE" @commercetools/cli@0.1.2
           commercetools plugins link packages/cli-topic-integration-layer
 
       - name: Build every example
