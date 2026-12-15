@@ -11,6 +11,7 @@ import {
   parseExtensionRuntime,
   fetchDeployedApiSchemaSdl,
   fetchPublicApiSchemaSdl,
+  pushBundle,
   type AuthFetch,
 } from "../../src/lib/ilClient.js";
 
@@ -419,5 +420,60 @@ describe("parseExtensionRuntime", () => {
     [{ kind: "unhealthy", status: "Failed" }, { kind: "unreported" }],
   ])("%j → %j", (body, runtime) => {
     expect(parseExtensionRuntime(body)).toEqual(runtime);
+  });
+});
+
+describe("pushBundle", () => {
+  const META = {
+    projectKey: PROJECT,
+    version: 5,
+    length: 10,
+    uploadedAt: 1,
+    filename: "ext.cjs",
+  };
+
+  it("PUTs the bundle with filename and omits optional headers by default", async () => {
+    const authFetch = stubFetch(new Response(JSON.stringify(META), { status: 200 }));
+
+    const result = await pushBundle(BASE, PROJECT, authFetch, "module.exports={}", "ext.cjs");
+
+    expect(result).toEqual(META);
+    const [url, init] = (authFetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(url).toBe(`${BASE}/${PROJECT}/main/extension/bundle`);
+    expect(init?.method).toBe("PUT");
+    expect(init?.headers).toEqual({
+      "Content-Type": "text/javascript",
+      "x-extension-filename": "ext.cjs",
+    });
+  });
+
+  it("sends x-extension-allow-breaking-changes: true when allowBreakingChanges is true", async () => {
+    const authFetch = stubFetch(new Response(JSON.stringify(META), { status: 200 }));
+
+    await pushBundle(BASE, PROJECT, authFetch, "module.exports={}", "ext.cjs", "rev 1", {
+      allowBreakingChanges: true,
+    });
+
+    const [, init] = (authFetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(init?.headers).toEqual({
+      "Content-Type": "text/javascript",
+      "x-extension-filename": "ext.cjs",
+      "x-extension-source-revision": "rev%201",
+      "x-extension-allow-breaking-changes": "true",
+    });
+  });
+
+  it("omits x-extension-allow-breaking-changes when allowBreakingChanges is false", async () => {
+    const authFetch = stubFetch(new Response(JSON.stringify(META), { status: 200 }));
+
+    await pushBundle(BASE, PROJECT, authFetch, "module.exports={}", "ext.cjs", undefined, {
+      allowBreakingChanges: false,
+    });
+
+    const [, init] = (authFetch as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(init?.headers).toEqual({
+      "Content-Type": "text/javascript",
+      "x-extension-filename": "ext.cjs",
+    });
   });
 });
