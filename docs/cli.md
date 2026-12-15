@@ -237,7 +237,7 @@ it up again.
 
 | Flag | Default | Notes |
 | --- | --- | --- |
-| `-f`, `--force` | `false` | upload despite failing **remote** validation. The local checks always hard-fail: a bundle that won't load or whose resolvers don't match its SDL is broken whatever you intended |
+| `-f`, `--force` | `false` | upload despite failing **remote** validation, and allow its breaking changes at publish (sends `x-extension-allow-breaking-changes: true`). The local checks always hard-fail: a bundle that won't load or whose resolvers don't match its SDL is broken whatever you intended |
 | `--source-revision` | detected from git | env `EXTENSION_SOURCE_REVISION`. See [recording a revision](authoring.md#recording-which-revision-is-deployed) |
 | `--no-source-revision` | `false` | push without recording one |
 | `--wait` / `--no-wait` | `--wait` | wait for the extension runtime to load the pushed version and report back |

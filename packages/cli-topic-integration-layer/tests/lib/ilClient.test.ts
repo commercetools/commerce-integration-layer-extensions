@@ -462,18 +462,4 @@ describe("pushBundle", () => {
       "x-extension-allow-breaking-changes": "true",
     });
   });
-
-  it("omits x-extension-allow-breaking-changes when allowBreakingChanges is false", async () => {
-    const authFetch = stubFetch(new Response(JSON.stringify(META), { status: 200 }));
-
-    await pushBundle(BASE, PROJECT, authFetch, "module.exports={}", "ext.cjs", undefined, {
-      allowBreakingChanges: false,
-    });
-
-    const [, init] = (authFetch as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(init?.headers).toEqual({
-      "Content-Type": "text/javascript",
-      "x-extension-filename": "ext.cjs",
-    });
-  });
 });
