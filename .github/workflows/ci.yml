@@ -2,8 +2,8 @@ name: CI
 
 # Full offline pipeline — no secrets, no internal registry, so it works
 # identically on internal branches and on pull requests from forks:
-#   install → build the vendored CLI plugin → typecheck → lint →
-#   install the public commercetools CLI, link the plugin, build every example.
+#   install (with @commercetools/cli locked in pnpm-lock.yaml) → build the vendored
+#   CLI plugin → typecheck → lint → test → link the plugin → build every example.
 #
 # The integration-layer CLI plugin lives in this workspace
 # (packages/cli-topic-integration-layer) and is linked into the public
@@ -31,7 +31,7 @@ jobs:
       - name: Use Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '22.13'
+          node-version: '24'
           cache: pnpm
 
       - name: Install dependencies
@@ -51,11 +51,8 @@ jobs:
       - name: Test the CLI plugin
         run: pnpm --filter @commercetools/cli-topic-integration-layer test
 
-      - name: Install the commercetools CLI + link the vendored plugin
-        # @dev while the `plugins` command is only in the CLI's dev prerelease.
-        run: |
-          npm install --global @commercetools/cli@dev
-          commercetools plugins link packages/cli-topic-integration-layer
+      - name: Link the vendored CLI plugin
+        run: pnpm exec commercetools plugins link packages/cli-topic-integration-layer
 
       - name: Build every example
         run: pnpm --filter "./examples/*" build

@@ -13,6 +13,9 @@ allowBuilds:
   protobufjs: false
   # unrs-resolver ships a native binary; eslint resolves fine without it (pulled by the CLI plugin).
   unrs-resolver: false
+  core-js: false
+  core-js-pure: false
+  yarn: false
 
 # Refuse dependency versions published less than 24h ago. Minutes; 1440 = 24h.
 minimumReleaseAge: 1440
