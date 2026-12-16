@@ -1,5 +1,11 @@
 # @commercetools/cli-topic-integration-layer
 
+## 1.5.0
+
+### Minor Changes
+
+- 8966257: `extension push --force` sends `x-extension-allow-breaking-changes: true` on `PUT /extension/bundle`, so forced pushes carry the breaking-change authorization required by the server-side publish gate.
+
 ## 1.4.0
 
 ### Minor Changes
