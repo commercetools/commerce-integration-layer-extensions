@@ -2,8 +2,8 @@ name: CI
 
 # Full offline pipeline — no secrets, no internal registry, so it works
 # identically on internal branches and on pull requests from forks:
-#   install → build the vendored CLI plugin → typecheck → lint →
-#   install the public commercetools CLI, link the plugin, build every example.
+#   install (with @commercetools/cli locked in pnpm-lock.yaml) → build the vendored
+#   CLI plugin → typecheck → lint → test → link the plugin → build every example.
 #
 # The integration-layer CLI plugin lives in this workspace
 # (packages/cli-topic-integration-layer) and is linked into the public
@@ -51,14 +51,8 @@ jobs:
       - name: Test the CLI plugin
         run: pnpm --filter @commercetools/cli-topic-integration-layer test
 
-      - name: Install the commercetools CLI + link the vendored plugin
-        # Pin a stable CLI release and apply the same 24h release-age cutoff as
-        # pnpm-workspace.yaml (minimumReleaseAge: 1440), so half-published upstream
-        # releases (for example a Babel release mid-propagation) never break CI.
-        run: |
-          BEFORE="$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
-          npm install --global --before="$BEFORE" @commercetools/cli@0.1.2
-          commercetools plugins link packages/cli-topic-integration-layer
+      - name: Link the vendored CLI plugin
+        run: pnpm exec commercetools plugins link packages/cli-topic-integration-layer
 
       - name: Build every example
         run: pnpm --filter "./examples/*" build
