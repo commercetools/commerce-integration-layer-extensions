@@ -1,5 +1,6 @@
 import { Flags } from "@oclif/core";
-import { DEFAULT_CART_SETTINGS, getProjectSettings } from "../../../lib/ilClient.js";
+import { getProjectSettings } from "../../../lib/ilClient.js";
+import { formatCartSettings } from "../../../lib/cartSettings.js";
 import { IntegrationLayerCommand } from "../../../lib/base.js";
 
 export default class SettingsGet extends IntegrationLayerCommand {
@@ -32,22 +33,14 @@ export default class SettingsGet extends IntegrationLayerCommand {
       );
       return;
     }
-    const cart = project.cart;
     this.log(`Settings for '${projectKey}':`);
     this.log(`  label:    ${project.label}`);
     this.log(`  language: ${project.language}`);
     this.log(`  currency: ${project.currency}`);
     this.log(`  country:  ${project.country}`);
     this.log(`  region:   ${platform.regionId} (read-only)`);
-    this.log("  cart:");
-    this.log(
-      `    inventory mode:       ${cart?.inventoryMode ?? `${DEFAULT_CART_SETTINGS.inventoryMode} (default)`}`,
-    );
-    this.log(
-      `    tax mode:             ${cart?.taxMode ?? `${DEFAULT_CART_SETTINGS.taxMode} (default)`}`,
-    );
-    this.log(
-      `    tax calculation mode: ${cart?.taxCalculationMode ?? `${DEFAULT_CART_SETTINGS.taxCalculationMode} (default)`}`,
-    );
+    for (const line of formatCartSettings(project.cart)) {
+      this.log(line);
+    }
   }
 }
