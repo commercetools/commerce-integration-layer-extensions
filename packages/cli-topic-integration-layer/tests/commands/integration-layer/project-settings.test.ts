@@ -47,15 +47,22 @@ async function runCommand(
   return { out: out.join("\n"), error };
 }
 
-/** GET returns the current settings; PUT echoes the body back as `{ project, version }`. */
-function settingsFetch() {
+/** GET returns the current settings; PUT mirrors backend cart preserve/unset semantics. */
+function settingsFetch(initial: Record<string, unknown> = CURRENT) {
+  let stored: Record<string, unknown> = initial;
   return vi.fn(async (_url: unknown, init?: RequestInit) => {
     if (init?.method === "PUT") {
-      return new Response(JSON.stringify({ project: JSON.parse(String(init.body)), version: 3 }), {
-        status: 200,
-      });
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      let cart = stored.cart as Record<string, unknown> | undefined;
+      if ("cart" in body) {
+        const next = body.cart as Record<string, unknown> | undefined;
+        cart = next && Object.keys(next).length > 0 ? next : undefined;
+      }
+      const { cart: _c, ...rest } = body;
+      stored = cart ? { ...rest, cart } : rest;
+      return new Response(JSON.stringify({ project: stored, version: 3 }), { status: 200 });
     }
-    return new Response(JSON.stringify(GET_BODY), { status: 200 });
+    return new Response(JSON.stringify({ ...GET_BODY, project: stored }), { status: 200 });
   });
 }
 
@@ -64,7 +71,7 @@ afterEach(() => {
 });
 
 describe("integration-layer project-settings get", () => {
-  it("prints the four settings and the read-only region", async () => {
+  it("prints the settings, cart defaults, and the read-only region", async () => {
     const { out, error } = await runCommand(
       SettingsGet,
       [],
@@ -74,15 +81,50 @@ describe("integration-layer project-settings get", () => {
     expect(out).toContain("label:    Acme");
     expect(out).toContain("currency: USD");
     expect(out).toContain("eu-central-1 (read-only)");
+    expect(out).toContain("inventory mode:       None (default)");
+    expect(out).toContain("tax mode:             Platform (default)");
+    expect(out).toContain("tax calculation mode: LineItemLevel (default)");
   });
 
-  it("prints only the project section with --json", async () => {
+  it("prints configured cart defaults without the (default) suffix", async () => {
+    const withCart = {
+      ...CURRENT,
+      cart: { inventoryMode: "ReserveOnOrder", taxMode: "ExternalAmount" },
+    };
+    const { out, error } = await runCommand(
+      SettingsGet,
+      [],
+      settingsFetch(withCart) as unknown as typeof fetch,
+    );
+    expect(error).toBeUndefined();
+    expect(out).toContain("inventory mode:       ReserveOnOrder");
+    expect(out).not.toContain("ReserveOnOrder (default)");
+    expect(out).toContain("tax mode:             ExternalAmount");
+    expect(out).toContain("tax calculation mode: LineItemLevel (default)");
+  });
+
+  it("prints only the project section with --json, including cart when configured", async () => {
     const { out } = await runCommand(
       SettingsGet,
       ["--json"],
       settingsFetch() as unknown as typeof fetch,
     );
     expect(JSON.parse(out)).toEqual(CURRENT);
+
+    const withCartAndCheckout = {
+      ...CURRENT,
+      cart: { inventoryMode: "TrackOnly", taxCalculationMode: "UnitPriceLevel" },
+      checkout: { rules: [] },
+    };
+    const withCartOut = await runCommand(
+      SettingsGet,
+      ["--json"],
+      settingsFetch(withCartAndCheckout) as unknown as typeof fetch,
+    );
+    expect(JSON.parse(withCartOut.out)).toEqual({
+      ...CURRENT,
+      cart: { inventoryMode: "TrackOnly", taxCalculationMode: "UnitPriceLevel" },
+    });
   });
 });
 
@@ -211,5 +253,122 @@ describe("integration-layer project-settings set", () => {
       fetchImpl as unknown as typeof fetch,
     );
     expect(error?.message).toMatch(/400.*country is required/);
+  });
+
+  it("sets cart defaults, merges onto existing cart settings, and omits platform defaults on reset", async () => {
+    const firstFetch = settingsFetch();
+    const first = await runCommand(
+      SettingsSet,
+      ["--inventory-mode", "ReserveOnOrder"],
+      firstFetch as unknown as typeof fetch,
+    );
+    expect(first.error).toBeUndefined();
+    const firstPut = firstFetch.mock.calls.find(([, init]) => init?.method === "PUT")!;
+    expect(JSON.parse(String(firstPut[1]?.body))).toEqual({
+      ...CURRENT,
+      cart: { inventoryMode: "ReserveOnOrder" },
+    });
+    expect(first.out).toContain("inventory mode:       ReserveOnOrder");
+    expect(first.out).toContain("tax mode:             Platform (default)");
+
+    // GET-merge-PUT keeps previously stored cart fields when updating another cart flag.
+    const existing = { ...CURRENT, cart: { inventoryMode: "ReserveOnOrder" } };
+    const mergeFetch = settingsFetch(existing);
+    const merged = await runCommand(
+      SettingsSet,
+      ["--tax-mode", "ExternalAmount", "--tax-calculation-mode", "UnitPriceLevel"],
+      mergeFetch as unknown as typeof fetch,
+    );
+    expect(merged.error).toBeUndefined();
+    const mergePut = mergeFetch.mock.calls.find(([, init]) => init?.method === "PUT")!;
+    expect(JSON.parse(String(mergePut[1]?.body))).toEqual({
+      ...CURRENT,
+      cart: {
+        inventoryMode: "ReserveOnOrder",
+        taxMode: "ExternalAmount",
+        taxCalculationMode: "UnitPriceLevel",
+      },
+    });
+
+    // Resetting one field back to its platform default omits that field and keeps the rest.
+    const fullCart = {
+      ...CURRENT,
+      cart: {
+        inventoryMode: "ReserveOnOrder",
+        taxMode: "ExternalAmount",
+        taxCalculationMode: "UnitPriceLevel",
+      },
+    };
+    const partialResetFetch = settingsFetch(fullCart);
+    const partialReset = await runCommand(
+      SettingsSet,
+      ["--inventory-mode", "None"],
+      partialResetFetch as unknown as typeof fetch,
+    );
+    expect(partialReset.error).toBeUndefined();
+    const partialResetPut = partialResetFetch.mock.calls.find(([, init]) => init?.method === "PUT")!;
+    expect(JSON.parse(String(partialResetPut[1]?.body))).toEqual({
+      ...CURRENT,
+      cart: { taxMode: "ExternalAmount", taxCalculationMode: "UnitPriceLevel" },
+    });
+
+    // Resetting the remaining fields back to platform defaults sends cart: {} to unset project.cart.
+    const resetFetch = settingsFetch({ ...CURRENT, cart: { taxMode: "Disabled" } });
+    const reset = await runCommand(
+      SettingsSet,
+      ["--tax-mode", "Platform"],
+      resetFetch as unknown as typeof fetch,
+    );
+    expect(reset.error).toBeUndefined();
+    const resetPut = resetFetch.mock.calls.find(([, init]) => init?.method === "PUT")!;
+    expect(JSON.parse(String(resetPut[1]?.body))).toEqual({ ...CURRENT, cart: {} });
+    expect(reset.out).toContain("tax mode:             Platform (default)");
+  });
+
+  it("omits cart when only non-cart flags are passed, preserving stored cart settings", async () => {
+    const fetchImpl = settingsFetch({
+      ...CURRENT,
+      cart: { inventoryMode: "TrackOnly", taxMode: "External" },
+    });
+    const { out, error } = await runCommand(
+      SettingsSet,
+      ["--label", "Renamed"],
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(error).toBeUndefined();
+    const put = fetchImpl.mock.calls.find(([, init]) => init?.method === "PUT")!;
+    expect(JSON.parse(String(put[1]?.body))).toEqual({ ...CURRENT, label: "Renamed" });
+    expect(out).toContain("inventory mode:       TrackOnly");
+    expect(out).toContain("tax mode:             External");
+  });
+
+  it("preserves unknown cart fields on GET-merge-PUT", async () => {
+    const fetchImpl = settingsFetch({
+      ...CURRENT,
+      cart: { inventoryMode: "TrackOnly", futureOption: true },
+    });
+    const { error } = await runCommand(
+      SettingsSet,
+      ["--inventory-mode", "None"],
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(error).toBeUndefined();
+    const put = fetchImpl.mock.calls.find(([, init]) => init?.method === "PUT")!;
+    expect(JSON.parse(String(put[1]?.body))).toEqual({
+      ...CURRENT,
+      cart: { futureOption: true },
+    });
+  });
+
+  it.each([
+    [["--inventory-mode", "ReserveOnCart"]],
+    [["--inventory-mode", "Bogus"]],
+    [["--tax-mode", "Custom"]],
+    [["--tax-calculation-mode", "OrderLevel"]],
+  ])("rejects invalid cart mode %j without calling the API", async (argv) => {
+    const fetchImpl = settingsFetch();
+    const { error } = await runCommand(SettingsSet, argv, fetchImpl as unknown as typeof fetch);
+    expect(error).toBeDefined();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

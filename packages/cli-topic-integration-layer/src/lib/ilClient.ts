@@ -437,15 +437,48 @@ export async function putAllowlist(
 }
 
 /**
+ * Inventory modes a merchant can configure for new carts. `ReserveOnCart` is omitted
+ * until failed-reservation warnings are supported.
+ */
+export const CART_INVENTORY_MODES = ["None", "TrackOnly", "ReserveOnOrder"] as const;
+export type CartInventoryMode = (typeof CART_INVENTORY_MODES)[number];
+
+/** Tax modes a merchant can configure for new carts (platform `TaxMode`). */
+export const CART_TAX_MODES = ["Platform", "External", "ExternalAmount", "Disabled"] as const;
+export type CartTaxMode = (typeof CART_TAX_MODES)[number];
+
+/** Tax calculation modes a merchant can configure for new carts (platform `TaxCalculationMode`). */
+export const CART_TAX_CALCULATION_MODES = ["LineItemLevel", "UnitPriceLevel"] as const;
+export type CartTaxCalculationMode = (typeof CART_TAX_CALCULATION_MODES)[number];
+
+/**
+ * Per-project defaults stamped onto every cart the Commerce Integration Layer creates
+ * (`project.cart`). Absent fields let the platform apply its defaults (`None`, `Platform`,
+ * `LineItemLevel`).
+ */
+export interface CartSettings {
+  inventoryMode?: CartInventoryMode;
+  taxMode?: CartTaxMode;
+  taxCalculationMode?: CartTaxCalculationMode;
+}
+
+export const DEFAULT_CART_SETTINGS: Required<CartSettings> = {
+  inventoryMode: "None",
+  taxMode: "Platform",
+  taxCalculationMode: "LineItemLevel",
+};
+
+/**
  * The merchant-tunable project settings (the `project` section of `…/settings`): the
- * display label and the default language, currency and presentment country. All four
- * are required by the Commerce Integration Layer.
+ * display label, default language, currency and presentment country (all four required
+ * by the Commerce Integration Layer), plus optional cart creation defaults.
  */
 export interface ProjectSettings {
   label: string;
   language: string;
   currency: string;
   country: string;
+  cart?: CartSettings;
 }
 
 /**
@@ -488,7 +521,7 @@ export interface CheckoutConfig {
   rules: CheckoutRule[];
 }
 
-/** The `project` section as read: the four settings plus the checkout config, once configured. */
+/** The `project` section as read: the settings plus the checkout config, once configured. */
 export type ProjectSection = ProjectSettings & { checkout?: CheckoutConfig };
 
 /**
@@ -522,8 +555,9 @@ export async function getProjectSettings(
 }
 
 /**
- * Replace the merchant-editable project settings (`PUT …/settings`). Takes all four
- * fields — the route replaces the section, so callers wanting a partial update
+ * Replace the merchant-editable project settings (`PUT …/settings`). Takes the four
+ * required fields plus optional `cart` defaults — omitting `cart` preserves stored cart
+ * settings, passing `cart: {}` unsets them. Callers wanting a partial update
  * read-modify-write around it. Checkout rules are untouched (their own route).
  * Returns the stored section and the config's new version.
  */
