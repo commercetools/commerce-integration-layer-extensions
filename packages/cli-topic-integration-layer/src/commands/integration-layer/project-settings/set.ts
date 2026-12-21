@@ -122,7 +122,8 @@ export default class SettingsSet extends IntegrationLayerCommand {
     const missing = (["label", "language", "currency", "country"] as const).filter((k) => !merged[k]);
     if (missing.length > 0) {
       this.error(
-        `'${projectKey}' has no stored ${missing.join(", ")} — pass ${missing.map((k) => `--${k}`).join(", ")}.`,
+        `'${projectKey}' has no stored ${missing.join(", ")} — pass ${missing.map((k) => `--${k}`).join(", ")} ` +
+          "(label, language, currency, and country are required to save any settings change).",
       );
     }
     const { project, version } = await putProjectSettings(baseUrl, projectKey, authFetch, merged);

@@ -157,6 +157,16 @@ describe("integration-layer project-settings set", () => {
       fetchImpl as unknown as typeof fetch,
     );
     expect(error?.message).toMatch(/no stored country — pass --country/);
+    expect(error?.message).toMatch(/required to save any settings change/);
+    expect(fetchImpl.mock.calls.some(([, i]) => i?.method === "PUT")).toBe(false);
+
+    const cartOnly = await runCommand(
+      SettingsSet,
+      ["--inventory-mode", "TrackOnly"],
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(cartOnly.error?.message).toMatch(/no stored country — pass --country/);
+    expect(cartOnly.error?.message).toMatch(/required to save any settings change/);
     expect(fetchImpl.mock.calls.some(([, i]) => i?.method === "PUT")).toBe(false);
 
     const ok = await runCommand(SettingsSet, ["--country", "DE"], fetchImpl as unknown as typeof fetch);
