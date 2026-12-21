@@ -462,11 +462,16 @@ page.
 ```
 commercetools integration-layer project-settings get [--json]
 commercetools integration-layer project-settings set [--label <TEXT>] [--language <CODE>] [--currency <CODE>] [--country <CODE>]
+                                                     [--inventory-mode None|TrackOnly|ReserveOnOrder]
+                                                     [--tax-mode Platform|External|ExternalAmount|Disabled]
+                                                     [--tax-calculation-mode LineItemLevel|UnitPriceLevel]
 ```
 
 The project settings an operator edits on the Merchant Center **Project Settings** tab:
-the display label and the default language, currency and presentment country. The region
-and public endpoints are owned by the Commerce Integration Layer and aren't settable.
+the display label, the default language, currency and presentment country, and the default
+cart modes (`inventoryMode`, `taxMode`, `taxCalculationMode`) stamped onto every new Cart
+the Commerce Integration Layer creates. The region and public endpoints are owned by the
+Commerce Integration Layer and aren't settable.
 
 `set` changes only the fields you pass and keeps the others at their current value, so
 a pipeline can update one setting without knowing the rest. The Commerce Integration
@@ -478,8 +483,13 @@ client needs no commercetools scope beyond its own). The project's own spelling 
 so `--country de` saves `DE`; a value the project doesn't present is refused with the list
 it does present.
 
+For cart defaults, passing a platform default (`None`, `Platform`, or `LineItemLevel`)
+clears that override so the platform default applies; existing active Carts keep the modes
+they were created with.
+
 ```bash
 commercetools integration-layer project-settings set --currency EUR --country DE
+commercetools integration-layer project-settings set --inventory-mode ReserveOnOrder --tax-mode ExternalAmount
 ```
 
 ### `idp-login`

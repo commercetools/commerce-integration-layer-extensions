@@ -37,7 +37,7 @@ commercetools integration-layer config list|get|set|unset   # per-project extens
 
 commercetools integration-layer allowlist list|add|remove|set   # hosts the extension's fetch may reach
 
-commercetools integration-layer project-settings get|set          # project label, language, currency, country
+commercetools integration-layer project-settings get|set          # project label, language, currency, country, cart defaults
 
 commercetools integration-layer idp-login get|set|delete          # external OpenID Connect IdP for shopper login
 
