@@ -1,5 +1,12 @@
 # @commercetools/cli-topic-integration-layer
 
+## 1.5.0
+
+### Minor Changes
+
+- b7e27c8: Add `--inventory-mode`, `--tax-mode`, and `--tax-calculation-mode` flags to `integration-layer project-settings set` (GET-merge-PUT, omitting platform defaults) and display cart defaults in `integration-layer project-settings get`.
+- 8966257: `extension push --force` sends `x-extension-allow-breaking-changes: true` on `PUT /extension/bundle`, so forced pushes carry the breaking-change authorization required by the server-side publish gate.
+
 ## 1.4.0
 
 ### Minor Changes
