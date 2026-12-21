@@ -12,6 +12,7 @@ import {
   type CartTaxMode,
   type ProjectSettings,
 } from "../../../lib/ilClient.js";
+import { formatCartSettings } from "../../../lib/cartSettings.js";
 import { canonicalisePresentment } from "../../../lib/presentment.js";
 import { IntegrationLayerCommand } from "../../../lib/base.js";
 
@@ -127,22 +128,14 @@ export default class SettingsSet extends IntegrationLayerCommand {
       );
     }
     const { project, version } = await putProjectSettings(baseUrl, projectKey, authFetch, merged);
-    const cart = project.cart;
 
     this.log(`✓ updated the settings for '${projectKey}' (version ${version}).`);
     this.log(`  label:    ${project.label}`);
     this.log(`  language: ${project.language}`);
     this.log(`  currency: ${project.currency}`);
     this.log(`  country:  ${project.country}`);
-    this.log("  cart:");
-    this.log(
-      `    inventory mode:       ${cart?.inventoryMode ?? `${DEFAULT_CART_SETTINGS.inventoryMode} (default)`}`,
-    );
-    this.log(
-      `    tax mode:             ${cart?.taxMode ?? `${DEFAULT_CART_SETTINGS.taxMode} (default)`}`,
-    );
-    this.log(
-      `    tax calculation mode: ${cart?.taxCalculationMode ?? `${DEFAULT_CART_SETTINGS.taxCalculationMode} (default)`}`,
-    );
+    for (const line of formatCartSettings(project.cart)) {
+      this.log(line);
+    }
   }
 }
