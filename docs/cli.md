@@ -570,8 +570,8 @@ route, so `project-settings set` never overwrites them.
 
 ```
 commercetools integration-layer field-visibility list [--hidden] [--json]
-commercetools integration-layer field-visibility hide --type-key <KEY> [--space customField|attribute] <FIELD...>
-commercetools integration-layer field-visibility show --type-key <KEY> [--space customField|attribute] <FIELD...> [--force]
+commercetools integration-layer field-visibility hide --type-key <KEY> [--space customField|attribute|customObject] <FIELD...>
+commercetools integration-layer field-visibility show --type-key <KEY> [--space customField|attribute|customObject] <FIELD...> [--force]
 commercetools integration-layer field-visibility set  --file <PATH|-> [--force]
 ```
 
@@ -583,7 +583,8 @@ from the public API schema, so a shopper can neither query nor discover it.
 Fields are named by **your own identifiers** — the custom Type's (or Product Type's) key
 and the field's name — never a generated GraphQL name, which changes with the rest of the
 project. `--space` is `customField` (the default) for a custom Type's field and
-`attribute` for a product attribute.
+`attribute` for a product attribute, and `customObject` for a field of a Custom Object type.
+For `customObject`, the type key is the `COV_` type name, for example `COV_SiteBanners`.
 
 | Command | Effect |
 | --- | --- |
@@ -612,6 +613,60 @@ the published schema doesn't reflect them yet — a hidden field is still public
 command exits with code **2** and says so. Use “Refresh schema” on the Merchant Center
 Schema tab to republish. Re-running `hide` or `show` won't, as it finds the rules already stored;
 `set` always saves again, so re-running it retries the republish.
+
+### `custom-objects`
+
+```
+commercetools integration-layer custom-objects get [--sdl | --json]
+commercetools integration-layer custom-objects set --file <PATH|-> [--force]
+commercetools integration-layer custom-objects set-container <CONTAINER> --file <PATH|->
+commercetools integration-layer custom-objects remove-container <CONTAINER> [--force]
+commercetools integration-layer custom-objects delete [--force]
+```
+
+Which Custom Object containers the Experience API exposes, and the shape of their values. A
+container that the value schema doesn't describe isn't exposed. Storefronts can't query it.
+This is the **Custom object schema** card on the Merchant Center **Schema** tab.
+
+| Command | Effect |
+| --- | --- |
+| `get` | the stored schema: version, revisions and the exposed containers. `--sdl` prints only the SDL, `--json` the whole answer |
+| `set` | **replaces the whole value schema** from an SDL file (`-` for stdin). A container the SDL leaves out is no longer exposed. Confirms unless `--force` |
+| `set-container` | builds the types of one container from its JSON Schema and replaces that container only |
+| `remove-container` | stops exposing one container. Confirms unless `--force` |
+| `delete` | deletes the whole value schema, so no container is exposed. Confirms unless `--force` |
+
+The value schema is SDL. Each container is a root type with a `COV_` name and a
+`@container(name:)` directive:
+
+```graphql
+type COV_SiteBanners @container(name: "site-banners") {
+  title: String!
+  target: COV_Target
+}
+
+type COV_Target {
+  url: String!
+}
+```
+
+The backend checks every upload against the rules of the schema and refuses a breaking
+upload with a message for each violation, and nothing is stored. The Custom Objects
+themselves are never changed. For the rules, see [Custom Objects][co] in the
+documentation.
+
+`set` and `delete` read the stored version first and send it with the write. If someone
+uploads a schema in between, the write is refused with a 409 and nothing is stored. Run the
+command again. `set-container` and `remove-container` work on the stored schema on the
+server and have the same check.
+
+Every save republishes the schema, as for `field-visibility`: the command prints
+`The schema was republished.`, or exits with code **2** if the schema was stored but the
+republish failed. Use “Refresh schema” on the Merchant Center Schema tab, or run the command
+again, to retry. To hide fields of a Custom Object type, use
+[`field-visibility`](#field-visibility) with `--space customObject`.
+
+[co]: https://docs.commercetools.com/commerce-integration-layer/development/custom-objects
 
 ### `allowlist`
 

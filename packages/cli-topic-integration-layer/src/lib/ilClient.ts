@@ -689,6 +689,110 @@ export async function putFieldVisibility(
   };
 }
 
+/** The stored Custom Object value schema: nothing uploaded yet, or the newest upload. */
+export type CustomObjectSchema =
+  | { uploaded: false }
+  | {
+      uploaded: true;
+      sdl: string;
+      uploadedAt: string;
+      uploadedBy: string | null;
+      revisions: number;
+      version: number;
+    };
+
+/** The answer of every Custom Object schema write. `publishPending`: stored, but the republish failed. */
+export interface CustomObjectSchemaSaved {
+  version: number;
+  publishPending: boolean;
+}
+
+async function customObjectSchemaCall<T>(
+  label: string,
+  url: string,
+  authFetch: AuthFetch,
+  init?: RequestInit,
+): Promise<T> {
+  const res = await authFetch(url, init);
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`${label} failed (${res.status}): ${text}`);
+  }
+  return JSON.parse(text) as T;
+}
+
+/** GET the project's Custom Object value schema (`GET …/schema/custom-objects`). */
+export async function getCustomObjectSchema(
+  baseUrl: string,
+  projectKey: string,
+  authFetch: AuthFetch,
+): Promise<CustomObjectSchema> {
+  return customObjectSchemaCall(
+    "GET schema/custom-objects",
+    `${projectUrl(baseUrl, projectKey)}/schema/custom-objects`,
+    authFetch,
+    { headers: { accept: "application/json" } },
+  );
+}
+
+/**
+ * Replace the whole value schema (`PUT …/schema/custom-objects`). `version` is the version the
+ * caller read, or null when nothing is uploaded. A newer stored version answers 409.
+ */
+export async function putCustomObjectSchema(
+  baseUrl: string,
+  projectKey: string,
+  authFetch: AuthFetch,
+  sdl: string,
+  version: number | null,
+): Promise<CustomObjectSchemaSaved> {
+  return customObjectSchemaCall(
+    "PUT schema/custom-objects",
+    `${projectUrl(baseUrl, projectKey)}/schema/custom-objects`,
+    authFetch,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sdl, version }),
+    },
+  );
+}
+
+/** Replace the types of one container with the ones built from its JSON Schema. */
+export async function putCustomObjectContainer(
+  baseUrl: string,
+  projectKey: string,
+  authFetch: AuthFetch,
+  container: string,
+  schema: Record<string, unknown>,
+): Promise<CustomObjectSchemaSaved> {
+  return customObjectSchemaCall(
+    "PUT schema/custom-objects/containers",
+    `${projectUrl(baseUrl, projectKey)}/schema/custom-objects/containers/${encodeURIComponent(container)}`,
+    authFetch,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ schema }),
+    },
+  );
+}
+
+/** Take the types of one container out of the stored SDL. A container the SDL does not hold answers 404. */
+export async function deleteCustomObjectContainer(
+  baseUrl: string,
+  projectKey: string,
+  authFetch: AuthFetch,
+  container: string,
+): Promise<CustomObjectSchemaSaved> {
+  return customObjectSchemaCall(
+    "DELETE schema/custom-objects/containers",
+    `${projectUrl(baseUrl, projectKey)}/schema/custom-objects/containers/${encodeURIComponent(container)}`,
+    authFetch,
+    { method: "DELETE" },
+  );
+}
+
 /** Which external-IdP token claim feeds each commercetools customer field. */
 export interface IdpClaimMapping {
   externalId: string;
