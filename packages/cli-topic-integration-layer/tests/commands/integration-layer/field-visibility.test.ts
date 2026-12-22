@@ -98,6 +98,11 @@ describe("parseCoordinates", () => {
     expect(parseCoordinates(JSON.stringify(many))).toHaveLength(500);
   });
 
+  it("accepts a Custom Object field rule", () => {
+    const rule = coord("title", "COV_SiteBanners", "customObject");
+    expect(parseCoordinates(JSON.stringify([rule]))).toEqual([rule]);
+  });
+
   it.each([
     ["nope", /not valid JSON/],
     ['{"x":1}', /Expected a JSON array/],
@@ -109,7 +114,7 @@ describe("parseCoordinates", () => {
       JSON.stringify(Array.from({ length: 501 }, (_, i) => coord(`f${i}`))),
       /At most 500 hidden fields are supported \(got 501\)/,
     ],
-    ['[{"space":"column","typeKey":"t","fieldName":"f"}]', /'space' must be customField or attribute, not 'column'/],
+    ['[{"space":"column","typeKey":"t","fieldName":"f"}]', /'space' must be customField, attribute or customObject, not 'column'/],
   ])("rejects %s", (doc, message) => {
     expect(() => parseCoordinates(doc)).toThrow(message);
   });

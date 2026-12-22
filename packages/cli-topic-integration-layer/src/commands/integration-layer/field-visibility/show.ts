@@ -26,7 +26,7 @@ export default class FieldVisibilityShow extends IntegrationLayerCommand {
   static override flags = {
     "type-key": Flags.string({ description: "key of the custom Type (or Product Type) the fields belong to", required: true }),
     space: Flags.string({
-      description: "customField for a custom Type's field, attribute for a product attribute",
+      description: "customField for a custom Type's field, attribute for a product attribute, customObject for a field of a Custom Object type (the type is its COV_ name)",
       options: [...SPACES],
       default: "customField",
     }),

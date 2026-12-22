@@ -1,6 +1,6 @@
 import type { FieldVisibilityRow, SourceCoordinate, VisibilityReason } from "./ilClient.js";
 
-export const SPACES = ["customField", "attribute"] as const;
+export const SPACES = ["customField", "attribute", "customObject"] as const;
 
 // The Commerce Integration Layer's own bounds on a stored rule set. Checked here so the
 // error appears before the request; the backend enforces the same limits.
@@ -67,7 +67,7 @@ export function parseCoordinates(json: string): SourceCoordinate[] {
       }
     }
     if (!(SPACES as readonly string[]).includes(r.space as string)) {
-      throw new Error(`Rule ${i + 1}: 'space' must be ${SPACES.join(" or ")}, not '${String(r.space)}'.`);
+      throw new Error(`Rule ${i + 1}: 'space' must be ${SPACES.slice(0, -1).join(", ")} or ${SPACES[SPACES.length - 1]}, not '${String(r.space)}'.`);
     }
     const coordinate = { space: r.space, typeKey: r.typeKey, fieldName: r.fieldName } as SourceCoordinate;
     if (!seen.has(coordinateKey(coordinate))) {

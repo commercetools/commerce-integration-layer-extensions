@@ -5,7 +5,7 @@ import { IntegrationLayerCommand } from "../../../lib/base.js";
 
 export default class FieldVisibilityList extends IntegrationLayerCommand {
   static override description =
-    "List the project's custom fields and product attributes and which ones are hidden from the public API";
+    "List the project's custom fields, product attributes and Custom Object fields and which ones are hidden from the public API";
 
   static override examples = [
     "<%= config.bin %> integration-layer field-visibility list",
