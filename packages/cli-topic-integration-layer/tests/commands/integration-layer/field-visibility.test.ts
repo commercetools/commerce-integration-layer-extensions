@@ -420,15 +420,26 @@ describe("integration-layer field-visibility allow-write", () => {
     expect(putBody(f)).toContainEqual(coord("futureNote", "internal-ops", "customField", "writable"));
   });
 
-  it("does not PUT when the field is already writable", async () => {
-    const f = visibilityFetch();
-    const { out } = await runCommand(
+  it("does not PUT when the field already has a writable rule, distinguishing active from inactive", async () => {
+    const active = visibilityFetch();
+    const resActive = await runCommand(
       FieldVisibilityAllowWrite,
       ["--type-key", "internal-ops", "deliveryNote", "--force"],
-      asFetch(f),
+      asFetch(active),
     );
-    expect(out).toContain("already writable");
-    expect(putOf(f)).toBeUndefined();
+    expect(resActive.out).toContain("already writable");
+    expect(putOf(active)).toBeUndefined();
+
+    const inactive = visibilityFetch();
+    const resInactive = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "localizedNote", "--force"],
+      asFetch(inactive),
+    );
+    expect(resInactive.out).toContain("already has a writable rule, but it is not in force");
+    expect(resInactive.out).toContain("the field is not writable in the schema");
+    expect(resInactive.out).not.toContain("already writable");
+    expect(putOf(inactive)).toBeUndefined();
   });
 
   it("refuses to prompt without a TTY unless --force, and warns in preview when unhiding", async () => {

@@ -6,6 +6,7 @@ import {
   logCoordinates,
   parseTargets,
   PUBLISH_PENDING,
+  reasonText,
   reportRepublish,
   ruleModeOf,
   storedRules,
@@ -55,11 +56,16 @@ export default class FieldVisibilityAllowWrite extends IntegrationLayerCommand {
       const coordinate: SourceCoordinate = { space: "customField", typeKey, fieldName, mode: "writable" };
       const key = coordinateKey(coordinate);
       const existing = byKey.get(key);
+      const row = rowsByKey.get(key);
       if (existing && ruleModeOf(existing) === "writable") {
-        this.log(`'${fieldName}' is already writable.`);
+        if (row?.active) {
+          this.log(`'${fieldName}' is already writable.`);
+        } else {
+          const detail = row?.reason ? ` (${reasonText(row.reason, "writable")})` : "";
+          this.log(`'${fieldName}' already has a writable rule, but it is not in force${detail}.`);
+        }
         continue;
       }
-      const row = rowsByKey.get(key);
       if (!row?.fieldType) {
         notes.push(`Note: '${typeKey}' has no field '${fieldName}' yet — the rule will be stored for when it exists.`);
       } else if (!row.canWrite) {
