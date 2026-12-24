@@ -5,6 +5,7 @@ import {
   parseTargets,
   PUBLISH_PENDING,
   reportRepublish,
+  ruleModeOf,
   SPACES,
   storedRules,
 } from "../../../lib/fieldVisibility.js";
@@ -50,34 +51,40 @@ export default class FieldVisibilityHide extends IntegrationLayerCommand {
 
     const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
     const { fields } = await getFieldVisibility(baseUrl, projectKey, authFetch);
-    const rules = storedRules(fields);
-    const have = new Set(rules.map(coordinateKey));
+    const byKey = new Map(storedRules(fields).map((c) => [coordinateKey(c), c]));
     const known = new Set(fields.filter((r) => r.fieldType).map((r) => coordinateKey(r.coordinate)));
 
-    const added: SourceCoordinate[] = [];
+    let changed = 0;
+    const notes: string[] = [];
     for (const fieldName of names) {
-      const coordinate = { space: flags.space, typeKey, fieldName };
+      const coordinate: SourceCoordinate = { space: flags.space, typeKey, fieldName };
       const key = coordinateKey(coordinate);
-      if (have.has(key)) {
+      const existing = byKey.get(key);
+      if (existing && ruleModeOf(existing) === "hidden") {
         this.log(`'${fieldName}' is already hidden.`);
         continue;
       }
-      if (!known.has(key)) {
+      if (existing && ruleModeOf(existing) === "writable") {
+        notes.push(`Note: '${fieldName}' was writable — hiding it revokes shopper write access too.`);
+      } else if (!known.has(key)) {
         // Valid: hiding before creating leaves no window where the field is public.
-        this.log(`Note: '${typeKey}' has no field '${fieldName}' yet — the rule is stored for when it exists.`);
+        notes.push(`Note: '${typeKey}' has no field '${fieldName}' yet — the rule is stored for when it exists.`);
       }
-      added.push(coordinate);
+      byKey.set(key, coordinate);
+      changed += 1;
     }
-    if (added.length === 0) return;
+    if (changed === 0) return;
 
+    const nextRules = [...byKey.values()];
     try {
-      assertWithinLimits([...rules, ...added]);
+      assertWithinLimits(nextRules);
     } catch (e) {
       this.error((e as Error).message);
     }
+    for (const note of notes) this.log(note);
 
-    const saved = await putFieldVisibility(baseUrl, projectKey, authFetch, [...rules, ...added]);
-    this.log(`✓ hid ${added.length} field(s) for '${projectKey}' (version ${saved.version}).`);
+    const saved = await putFieldVisibility(baseUrl, projectKey, authFetch, nextRules);
+    this.log(`✓ hid ${changed} field(s) for '${projectKey}' (version ${saved.version}).`);
     reportRepublish(saved.publishPending, PUBLISH_PENDING, this);
   }
 }

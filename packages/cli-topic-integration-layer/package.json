@@ -52,6 +52,15 @@
     "commands": "./dist/commands",
     "hooks": {
       "prerun": "./dist/hooks/authentication"
+    },
+    "topics": {
+      "integration-layer": {
+        "subtopics": {
+          "field-visibility": {
+            "description": "Manage which custom fields and product attributes are hidden, visible, or writable in the public API"
+          }
+        }
+      }
     }
   }
 }
