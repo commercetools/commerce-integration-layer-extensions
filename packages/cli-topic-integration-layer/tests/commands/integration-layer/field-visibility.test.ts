@@ -335,18 +335,31 @@ describe("integration-layer field-visibility show", () => {
     ]);
   });
 
-  it("does not remove a writable rule and points to read-only", async () => {
-    const f = visibilityFetch();
-    const { error, out } = await runCommand(
+  it("does not remove active or inactive writable rules and distinguishes them", async () => {
+    const active = visibilityFetch();
+    const resActive = await runCommand(
       FieldVisibilityShow,
       ["--type-key", "internal-ops", "deliveryNote", "--force"],
-      asFetch(f),
+      asFetch(active),
     );
-    expect(error).toBeUndefined();
-    expect(out).toContain("already visible (writable)");
-    expect(out).toContain("field-visibility read-only");
-    expect(out).toContain("Nothing to show");
-    expect(putOf(f)).toBeUndefined();
+    expect(resActive.error).toBeUndefined();
+    expect(resActive.out).toContain("already visible (writable)");
+    expect(resActive.out).toContain("field-visibility read-only");
+    expect(resActive.out).toContain("Nothing to show");
+    expect(putOf(active)).toBeUndefined();
+
+    const inactive = visibilityFetch();
+    const resInactive = await runCommand(
+      FieldVisibilityShow,
+      ["--type-key", "internal-ops", "localizedNote", "--force"],
+      asFetch(inactive),
+    );
+    expect(resInactive.error).toBeUndefined();
+    expect(resInactive.out).toContain("has an inactive writable rule (the field is not writable in the schema)");
+    expect(resInactive.out).toContain("field-visibility read-only");
+    expect(resInactive.out).not.toContain("already visible (writable)");
+    expect(resInactive.out).toContain("Nothing to show");
+    expect(putOf(inactive)).toBeUndefined();
   });
 
   it("can drop a hidden rule whose field no longer exists", async () => {

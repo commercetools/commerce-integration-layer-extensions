@@ -5,6 +5,7 @@ import {
   logCoordinates,
   parseTargets,
   PUBLISH_PENDING,
+  reasonText,
   reportRepublish,
   ruleModeOf,
   SPACES,
@@ -51,15 +52,24 @@ export default class FieldVisibilityShow extends IntegrationLayerCommand {
     const { fields } = await getFieldVisibility(baseUrl, projectKey, authFetch);
     const rules = storedRules(fields);
     const byKey = new Map(rules.map((c) => [coordinateKey(c), c]));
+    const rowsByKey = new Map(fields.map((r) => [coordinateKey(r.coordinate), r]));
 
     const targets = new Set<string>();
     for (const fieldName of names) {
       const key = coordinateKey({ space: flags.space, typeKey, fieldName });
       const existing = byKey.get(key);
       if (existing && ruleModeOf(existing) === "writable") {
-        this.log(
-          `'${fieldName}' is already visible (writable); use 'field-visibility read-only' to revoke write access.`,
-        );
+        const row = rowsByKey.get(key);
+        if (row?.active) {
+          this.log(
+            `'${fieldName}' is already visible (writable); use 'field-visibility read-only' to revoke write access.`,
+          );
+        } else {
+          const detail = row?.reason ? ` (${reasonText(row.reason, "writable")})` : "";
+          this.log(
+            `'${fieldName}' is not hidden — it has an inactive writable rule${detail}; use 'field-visibility read-only' to remove it.`,
+          );
+        }
         continue;
       }
       targets.add(key);
