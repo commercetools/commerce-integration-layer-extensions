@@ -6,6 +6,7 @@ import {
   parseTargets,
   PUBLISH_PENDING,
   reportRepublish,
+  ruleModeOf,
   SPACES,
   storedRules,
 } from "../../../lib/fieldVisibility.js";
@@ -49,14 +50,27 @@ export default class FieldVisibilityShow extends IntegrationLayerCommand {
     const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
     const { fields } = await getFieldVisibility(baseUrl, projectKey, authFetch);
     const rules = storedRules(fields);
+    const byKey = new Map(rules.map((c) => [coordinateKey(c), c]));
 
-    const targets = new Set(names.map((fieldName) => coordinateKey({ space: flags.space, typeKey, fieldName })));
-    const removing = rules.filter((c) => targets.has(coordinateKey(c)));
+    const targets = new Set<string>();
+    for (const fieldName of names) {
+      const key = coordinateKey({ space: flags.space, typeKey, fieldName });
+      const existing = byKey.get(key);
+      if (existing && ruleModeOf(existing) === "writable") {
+        this.log(
+          `'${fieldName}' is already visible (writable); use 'field-visibility read-only' to revoke write access.`,
+        );
+        continue;
+      }
+      targets.add(key);
+    }
+    const removing = rules.filter((c) => targets.has(coordinateKey(c)) && ruleModeOf(c) === "hidden");
     if (removing.length === 0) {
       this.log(`Nothing to show — none of those fields is hidden in '${projectKey}'.`);
       return;
     }
-    const remaining = rules.filter((c) => !targets.has(coordinateKey(c)));
+    const removingKeys = new Set(removing.map(coordinateKey));
+    const remaining = rules.filter((c) => !removingKeys.has(coordinateKey(c)));
 
     const confirmed = await confirm({
       question: `Make ${removing.length} field(s) publicly selectable in '${projectKey}'?`,

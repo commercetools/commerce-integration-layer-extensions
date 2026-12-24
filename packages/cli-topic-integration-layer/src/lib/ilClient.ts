@@ -617,15 +617,25 @@ export async function putCheckoutConfig(
 }
 
 /**
+ * Visibility mode for a stored rule. Omitted or `"hidden"` hides a field from both
+ * reads and writes. `"writable"` opts a custom field into shopper writes (valid for
+ * `customField` space only).
+ */
+export const VISIBILITY_MODES = ["hidden", "writable"] as const;
+export type VisibilityMode = (typeof VISIBILITY_MODES)[number];
+
+/**
  * A field named in the merchant's own commercetools vocabulary — never a generated
  * GraphQL name, which is allocated per build. `space` is `customField` (a custom Type's
  * field) or `attribute` (a product attribute); only the Commerce Integration Layer
- * interprets it.
+ * interprets it. `mode` is omitted (or `"hidden"`) for a hidden rule and `"writable"`
+ * for an opt-in shopper write rule.
  */
 export interface SourceCoordinate {
   space: string;
   typeKey: string;
   fieldName: string;
+  mode?: VisibilityMode;
 }
 
 /** Why a stored rule is not in force. */
@@ -633,9 +643,10 @@ export type VisibilityReason = "noSuchType" | "noSuchField" | "notInSchema";
 
 /**
  * One row of `GET …/schema/visibility`: a field the merchant authored, whether a rule
- * hides it, and — when a stored rule does not take effect — why. `fieldType` is present
- * exactly when the field exists in commercetools. A rule exists for a row iff
- * `active || reason !== undefined`.
+ * applies to it (hidden or writable), and — when a stored rule does not take effect —
+ * why. `fieldType` is present exactly when the field exists in commercetools. A rule
+ * exists for a row iff `active || reason !== undefined`. `canWrite` is true iff the
+ * field is an input-legal custom field on an opt-in writable resource.
  */
 export interface FieldVisibilityRow {
   coordinate: SourceCoordinate;
@@ -643,6 +654,7 @@ export interface FieldVisibilityRow {
   active: boolean;
   reason?: VisibilityReason;
   notInSchemaReason?: string;
+  canWrite?: boolean;
 }
 
 /** GET the project's field-visibility view: one annotated row per custom field and per stored rule. */
@@ -661,22 +673,23 @@ export async function getFieldVisibility(
 }
 
 /**
- * Replace the hidden-field rule set (`PUT …/schema/visibility`, a bare array of source
- * coordinates). Only the structure is validated: a well-formed rule for a field that
- * does not exist yet is stored, which is how a field is hidden before it is created.
- * `publishPending` means the rules are saved but the published schema is behind them.
+ * Replace the field-visibility rule set (`PUT …/schema/visibility`, a bare array of
+ * source coordinates with optional `mode`). Only the structure is validated: a well-formed
+ * rule for a field that does not exist yet is stored, which is how a field is hidden before
+ * it is created. `publishPending` means the rules are saved but the published schema is
+ * behind them.
  */
 export async function putFieldVisibility(
   baseUrl: string,
   projectKey: string,
   authFetch: AuthFetch,
-  hiddenFields: SourceCoordinate[],
+  rules: SourceCoordinate[],
 ): Promise<{ hiddenFields: SourceCoordinate[]; version: number; publishPending: boolean }> {
   const url = `${projectUrl(baseUrl, projectKey)}/schema/visibility`;
   const res = await authFetch(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(hiddenFields),
+    body: JSON.stringify(rules),
   });
   const text = await res.text();
   if (!res.ok) {

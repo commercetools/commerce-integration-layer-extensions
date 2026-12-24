@@ -569,49 +569,64 @@ route, so `project-settings set` never overwrites them.
 ### `field-visibility`
 
 ```
-commercetools integration-layer field-visibility list [--hidden] [--json]
-commercetools integration-layer field-visibility hide --type-key <KEY> [--space customField|attribute] <FIELD...>
-commercetools integration-layer field-visibility show --type-key <KEY> [--space customField|attribute] <FIELD...> [--force]
-commercetools integration-layer field-visibility set  --file <PATH|-> [--force]
+commercetools integration-layer field-visibility list        [--hidden] [--writable] [--json]
+commercetools integration-layer field-visibility hide        --type-key <KEY> [--space customField|attribute] <FIELD...>
+commercetools integration-layer field-visibility show        --type-key <KEY> [--space customField|attribute] <FIELD...> [--force]
+commercetools integration-layer field-visibility allow-write --type-key <KEY> <FIELD...> [--force]
+commercetools integration-layer field-visibility read-only   --type-key <KEY> <FIELD...>
+commercetools integration-layer field-visibility set         --file <PATH|-> [--force]
 ```
 
-Which of your own commercetools custom fields and product attributes a storefront can
-select — the picker on the Merchant Center **Schema** tab. A hidden field is still
-resolvable internally, so your extension can read it with `@requires`; it is just absent
-from the public API schema, so a shopper can neither query nor discover it.
+Controls which of your commercetools custom fields and product attributes a storefront
+can read or write — the picker on the Merchant Center **Schema** tab:
+
+- **Visible / read-only (default, no rule):** readable by shoppers. Custom fields on
+  `order` (Cart and Order) and `customer` Types are read-only by default and absent from
+  `<Key>CustomInput`.
+- **Writable (`mode: "writable"`, custom fields only):** readable and opted into shopper
+  writes on `<Key>CustomInput` (for `updateCartCustomFields` / `updateCustomerCustomFields`).
+- **Hidden (omitted `mode` or `mode: "hidden"`):** absent from both reads and writes in
+  the public API schema, while remaining resolvable internally so your extension can read
+  it with `@requires`.
 
 Fields are named by **your own identifiers** — the custom Type's (or Product Type's) key
 and the field's name — never a generated GraphQL name, which changes with the rest of the
 project. `--space` is `customField` (the default) for a custom Type's field and
-`attribute` for a product attribute.
+`attribute` for a product attribute (`allow-write` and `read-only` apply to custom fields
+only).
 
 | Command | Effect |
 | --- | --- |
-| `list` | every field, grouped by type, marked `hidden` or `visible`; a rule that does nothing says why |
-| `hide` | read-modify-write: adds the fields of one type to the hidden set |
-| `show` | read-modify-write: removes their rules; confirms unless `--force` |
-| `set` | **replaces the whole hidden set** from a JSON file (`-` for stdin); confirms unless `--force` |
+| `list` | every field, grouped by type, marked `hidden`, `visible`, or `writable`; a rule that does nothing says why |
+| `hide` | read-modify-write: hides the fields of one type (revokes shopper write access if currently writable) |
+| `show` | read-modify-write: removes hide rules so fields become publicly readable again; confirms unless `--force` |
+| `allow-write` | read-modify-write: opts custom fields of one type into shopper writes; confirms unless `--force` |
+| `read-only` | read-modify-write: removes writable rules so custom fields return to read-only (does not unhide hidden fields) |
+| `set` | **replaces the whole rule set** from a JSON file (`-` for stdin); confirms unless `--force` |
 
-`show` and `set` make fields publicly selectable, so they prompt; without a TTY they
-refuse unless `--force` is given. For a pipeline, keep the set in version control:
+`show`, `allow-write`, and `set` can widen shopper access, so they prompt; without a TTY
+they refuse unless `--force` is given. For a pipeline, keep the rule set in version control
+(omitted `mode` means `"hidden"`):
 
 ```json
 [
   { "space": "customField", "typeKey": "internal-ops", "fieldName": "costPrice" },
+  { "space": "customField", "typeKey": "order-notes", "fieldName": "deliveryNote", "mode": "writable" },
   { "space": "attribute", "typeKey": "shoes", "fieldName": "internalCode" }
 ]
 ```
 
-**A rule can be written before its field exists** — `hide` notes this and stores it. That
-is the safe order: there is no moment the new field is public. `list` shows such a rule as
-not in force until the field appears.
+**A rule can be written before its field exists** — `hide` and `allow-write` note this
+and store it. Hiding before creating leaves no moment where a new field is public. `list`
+shows an unmatched or non-writable rule as not in force until it can apply.
 
 Every save republishes the schema, and the command waits for the outcome: it prints
 `The schema was republished.` on success. If the rules were stored but the republish failed,
 the published schema doesn't reflect them yet — a hidden field is still public — so the
 command exits with code **2** and says so. Use “Refresh schema” on the Merchant Center
-Schema tab to republish. Re-running `hide` or `show` won't, as it finds the rules already stored;
-`set` always saves again, so re-running it retries the republish.
+Schema tab to republish. Re-running `hide`, `show`, `allow-write`, or `read-only` won't, as
+it finds the rules already stored; `set` always saves again, so re-running it retries the
+republish.
 
 ### `allowlist`
 

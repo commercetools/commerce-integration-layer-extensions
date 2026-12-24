@@ -3,27 +3,44 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import FieldVisibilityAllowWrite from "../../../src/commands/integration-layer/field-visibility/allow-write.js";
 import FieldVisibilityHide from "../../../src/commands/integration-layer/field-visibility/hide.js";
 import FieldVisibilityList from "../../../src/commands/integration-layer/field-visibility/list.js";
+import FieldVisibilityReadOnly from "../../../src/commands/integration-layer/field-visibility/read-only.js";
 import FieldVisibilitySet from "../../../src/commands/integration-layer/field-visibility/set.js";
 import FieldVisibilityShow from "../../../src/commands/integration-layer/field-visibility/show.js";
 import { parseCoordinates } from "../../../src/lib/fieldVisibility.js";
+import type { FieldVisibilityRow, SourceCoordinate, VisibilityMode } from "../../../src/lib/ilClient.js";
 import type { IlContext } from "../../../src/lib/base.js";
 
 const BASE = "https://extensions.integration-layer.eu-central-1.aws.commercetools.com";
 const PROJECT = "my-project";
 
-const coord = (fieldName: string, typeKey = "internal-ops", space = "customField") => ({
-  space,
-  typeKey,
-  fieldName,
-});
+const coord = (
+  fieldName: string,
+  typeKey = "internal-ops",
+  space = "customField",
+  mode?: VisibilityMode,
+): SourceCoordinate => (mode ? { space, typeKey, fieldName, mode } : { space, typeKey, fieldName });
 
-// costPrice: hidden and in force. marginBand: visible. ghost: a rule for a field that
-// does not exist. internalCode: a hidden product attribute.
-const ROWS = [
+// costPrice: hidden and in force. marginBand: visible (read-only, canWrite). deliveryNote:
+// writable and in force. localizedNote: writable rule that cannot be written (notInSchema).
+// ghost: a hidden rule for a field that does not exist. internalCode: a hidden product attribute.
+const ROWS: FieldVisibilityRow[] = [
   { coordinate: coord("costPrice"), fieldType: "Money", active: true },
-  { coordinate: coord("marginBand"), fieldType: "String", active: false },
+  { coordinate: coord("marginBand"), fieldType: "String", active: false, canWrite: true },
+  {
+    coordinate: coord("deliveryNote", "internal-ops", "customField", "writable"),
+    fieldType: "String",
+    active: true,
+    canWrite: true,
+  },
+  {
+    coordinate: coord("localizedNote", "internal-ops", "customField", "writable"),
+    fieldType: "LocalizedString",
+    active: false,
+    reason: "notInSchema",
+  },
   { coordinate: coord("ghost"), active: false, reason: "noSuchField" },
   { coordinate: coord("internalCode", "shoes", "attribute"), fieldType: "text", active: true },
 ];
@@ -33,6 +50,8 @@ async function runCommand(
     | typeof FieldVisibilityList
     | typeof FieldVisibilityHide
     | typeof FieldVisibilityShow
+    | typeof FieldVisibilityAllowWrite
+    | typeof FieldVisibilityReadOnly
     | typeof FieldVisibilitySet,
   argv: string[],
   fetchImpl: typeof fetch,
@@ -62,7 +81,7 @@ async function runCommand(
   return { out: out.join("\n"), error };
 }
 
-function visibilityFetch(publishPending = false) {
+function visibilityFetch(publishPending = false, rows: FieldVisibilityRow[] = ROWS) {
   return vi.fn(async (url: unknown, init?: RequestInit) => {
     expect(String(url)).toBe(`${BASE}/${PROJECT}/main/schema/visibility`);
     if (init?.method === "PUT") {
@@ -71,7 +90,7 @@ function visibilityFetch(publishPending = false) {
         { status: 200 },
       );
     }
-    return new Response(JSON.stringify({ fields: ROWS, version: 7 }), { status: 200 });
+    return new Response(JSON.stringify({ fields: rows, version: 7 }), { status: 200 });
   });
 }
 
@@ -84,9 +103,17 @@ afterEach(() => {
 });
 
 describe("parseCoordinates", () => {
-  it("accepts a bare array or { hiddenFields } and drops duplicates", () => {
-    const doc = [coord("a"), coord("a"), coord("b")];
-    expect(parseCoordinates(JSON.stringify(doc))).toEqual([coord("a"), coord("b")]);
+  it("accepts a bare array or { hiddenFields }, normalizes modes, and drops identical duplicates", () => {
+    const doc = [
+      coord("a"),
+      coord("a", "internal-ops", "customField", "hidden"),
+      coord("b", "internal-ops", "customField", "writable"),
+      coord("b", "internal-ops", "customField", "writable"),
+    ];
+    expect(parseCoordinates(JSON.stringify(doc))).toEqual([
+      coord("a"),
+      coord("b", "internal-ops", "customField", "writable"),
+    ]);
     expect(parseCoordinates(JSON.stringify({ hiddenFields: [coord("a")] }))).toEqual([coord("a")]);
     expect(parseCoordinates("[]")).toEqual([]);
   });
@@ -107,34 +134,90 @@ describe("parseCoordinates", () => {
     [JSON.stringify([{ ...coord("f"), fieldName: "f".repeat(257) }]), /longer than 256 characters/],
     [
       JSON.stringify(Array.from({ length: 501 }, (_, i) => coord(`f${i}`))),
-      /At most 500 hidden fields are supported \(got 501\)/,
+      /At most 500 visibility rules are supported \(got 501\)/,
     ],
     ['[{"space":"column","typeKey":"t","fieldName":"f"}]', /'space' must be customField or attribute, not 'column'/],
+    ['[{"space":"customField","typeKey":"t","fieldName":"f","mode":"readOnly"}]', /'mode' must be hidden or writable, not 'readOnly'/],
+    ['[{"space":"customField","typeKey":"t","fieldName":"f","mode":null}]', /'mode' must be hidden or writable, not 'null'/],
+    ['[{"space":"attribute","typeKey":"shoes","fieldName":"size","mode":"writable"}]', /'mode' cannot be 'writable' for attribute rules/],
+    ['[{"space":"customField","typeKey":"t","fieldName":"f","modes":"writable"}]', /unknown field\(s\) 'modes'/],
+    ["[null]", /Rule 1: expected a JSON object/],
+    ['["str"]', /Rule 1: expected a JSON object/],
+    [
+      JSON.stringify([coord("note"), coord("note", "internal-ops", "customField", "writable")]),
+      /cannot be both 'hidden' and 'writable'/,
+    ],
   ])("rejects %s", (doc, message) => {
     expect(() => parseCoordinates(doc)).toThrow(message);
   });
 });
 
 describe("integration-layer field-visibility list", () => {
-  it("groups fields by type and marks hidden ones and rules not in force", async () => {
+  it("groups fields by type and marks hidden, visible, and writable fields plus inactive reasons", async () => {
     const { out } = await runCommand(FieldVisibilityList, [], asFetch(visibilityFetch()));
-    expect(out).toContain("3 rule(s)");
+    expect(out).toContain("5 rule(s): 3 hidden, 2 writable");
     expect(out).toContain("internal-ops (customField)");
-    expect(out).toContain("[hidden ] costPrice : Money");
-    expect(out).toContain("[visible] marginBand : String");
-    expect(out).toContain("ghost  — rule not in force: the field does not exist on that type");
+    expect(out).toContain("[hidden  ] costPrice : Money");
+    expect(out).toContain("[visible ] marginBand : String");
+    expect(out).toContain("[writable] deliveryNote : String");
+    expect(out).toContain(
+      "[writable] localizedNote : LocalizedString  — rule not in force: the field is not writable in the schema",
+    );
+    expect(out).toContain("[hidden  ] ghost  — rule not in force: the field does not exist on that type");
     expect(out).toContain("shoes (attribute)");
   });
 
-  it("--hidden filters to fields a rule names", async () => {
+  it("--hidden filters to hidden rules only (excluding writable fields)", async () => {
     const { out } = await runCommand(FieldVisibilityList, ["--hidden"], asFetch(visibilityFetch()));
-    expect(out).not.toContain("marginBand");
     expect(out).toContain("costPrice");
+    expect(out).toContain("ghost");
+    expect(out).toContain("internalCode");
+    expect(out).not.toContain("marginBand");
+    expect(out).not.toContain("deliveryNote");
+    expect(out).not.toContain("localizedNote");
+  });
+
+  it("--writable filters to writable rules only (excluding hidden and visible fields)", async () => {
+    const { out } = await runCommand(FieldVisibilityList, ["--writable"], asFetch(visibilityFetch()));
+    expect(out).toContain("deliveryNote");
+    expect(out).toContain("localizedNote");
+    expect(out).not.toContain("costPrice");
+    expect(out).not.toContain("marginBand");
+    expect(out).not.toContain("internalCode");
+  });
+
+  it("--hidden --writable shows both hidden and writable rules and handles empty states", async () => {
+    const { out } = await runCommand(FieldVisibilityList, ["--hidden", "--writable"], asFetch(visibilityFetch()));
+    expect(out).toContain("costPrice");
+    expect(out).toContain("deliveryNote");
+    expect(out).not.toContain("marginBand");
+
+    const noRules = [{ coordinate: coord("marginBand"), fieldType: "String", active: false, canWrite: true }];
+    const emptyWritable = await runCommand(
+      FieldVisibilityList,
+      ["--writable"],
+      asFetch(visibilityFetch(false, noRules)),
+    );
+    expect(emptyWritable.out).toContain("No fields are writable");
+    const emptyBoth = await runCommand(
+      FieldVisibilityList,
+      ["--hidden", "--writable"],
+      asFetch(visibilityFetch(false, noRules)),
+    );
+    expect(emptyBoth.out).toContain("No fields have visibility rules");
+  });
+
+  it("--json returns the filtered rows with mode and canWrite intact", async () => {
+    const { out } = await runCommand(FieldVisibilityList, ["--writable", "--json"], asFetch(visibilityFetch()));
+    const parsed = JSON.parse(out) as FieldVisibilityRow[];
+    expect(parsed.map((r) => r.coordinate.fieldName)).toEqual(["deliveryNote", "localizedNote"]);
+    expect(parsed[0].coordinate.mode).toBe("writable");
+    expect(parsed[0].canWrite).toBe(true);
   });
 });
 
 describe("integration-layer field-visibility hide", () => {
-  it("adds the fields to the stored rules, keeping the existing ones", async () => {
+  it("adds the fields to the stored rules, keeping existing hidden and writable rules", async () => {
     const f = visibilityFetch();
     const { error, out } = await runCommand(
       FieldVisibilityHide,
@@ -144,11 +227,32 @@ describe("integration-layer field-visibility hide", () => {
     expect(error).toBeUndefined();
     expect(putBody(f)).toEqual([
       coord("costPrice"),
+      coord("deliveryNote", "internal-ops", "customField", "writable"),
+      coord("localizedNote", "internal-ops", "customField", "writable"),
       coord("ghost"),
       coord("internalCode", "shoes", "attribute"),
       coord("marginBand"),
     ]);
     expect(out).toContain("version 8");
+  });
+
+  it("replaces a writable rule with a hidden rule instead of treating it as already hidden", async () => {
+    const f = visibilityFetch();
+    const { error, out } = await runCommand(
+      FieldVisibilityHide,
+      ["--type-key", "internal-ops", "deliveryNote"],
+      asFetch(f),
+    );
+    expect(error).toBeUndefined();
+    expect(out).toContain("was writable");
+    expect(out).toContain("hid 1 field(s)");
+    expect(putBody(f)).toEqual([
+      coord("costPrice"),
+      coord("deliveryNote"),
+      coord("localizedNote", "internal-ops", "customField", "writable"),
+      coord("ghost"),
+      coord("internalCode", "shoes", "attribute"),
+    ]);
   });
 
   it("stores a rule for a field that does not exist yet, with a note", async () => {
@@ -170,11 +274,11 @@ describe("integration-layer field-visibility hide", () => {
     expect(a.error?.message).toMatch(/longer than 256 characters/);
     expect(putOf(long)).toBeUndefined();
 
-    // 3 stored rules + 498 new ones = 501.
+    // 5 stored rules + 496 new ones = 501.
     const full = visibilityFetch();
-    const names = Array.from({ length: 498 }, (_, i) => `n${i}`);
+    const names = Array.from({ length: 496 }, (_, i) => `n${i}`);
     const b = await runCommand(FieldVisibilityHide, ["--type-key", "internal-ops", ...names], asFetch(full));
-    expect(b.error?.message).toMatch(/At most 500 hidden fields/);
+    expect(b.error?.message).toMatch(/At most 500 visibility rules/);
     expect(putOf(full)).toBeUndefined();
   });
 
@@ -210,7 +314,7 @@ describe("integration-layer field-visibility hide", () => {
 });
 
 describe("integration-layer field-visibility show", () => {
-  it("removes only the named rule", async () => {
+  it("removes only the named hidden rule, keeping other hidden and writable rules", async () => {
     const f = visibilityFetch();
     const { error } = await runCommand(
       FieldVisibilityShow,
@@ -218,10 +322,29 @@ describe("integration-layer field-visibility show", () => {
       asFetch(f),
     );
     expect(error).toBeUndefined();
-    expect(putBody(f)).toEqual([coord("ghost"), coord("internalCode", "shoes", "attribute")]);
+    expect(putBody(f)).toEqual([
+      coord("deliveryNote", "internal-ops", "customField", "writable"),
+      coord("localizedNote", "internal-ops", "customField", "writable"),
+      coord("ghost"),
+      coord("internalCode", "shoes", "attribute"),
+    ]);
   });
 
-  it("can drop a rule whose field no longer exists", async () => {
+  it("does not remove a writable rule and points to read-only", async () => {
+    const f = visibilityFetch();
+    const { error, out } = await runCommand(
+      FieldVisibilityShow,
+      ["--type-key", "internal-ops", "deliveryNote", "--force"],
+      asFetch(f),
+    );
+    expect(error).toBeUndefined();
+    expect(out).toContain("already visible (writable)");
+    expect(out).toContain("field-visibility read-only");
+    expect(out).toContain("Nothing to show");
+    expect(putOf(f)).toBeUndefined();
+  });
+
+  it("can drop a hidden rule whose field no longer exists", async () => {
     const f = visibilityFetch();
     await runCommand(FieldVisibilityShow, ["--type-key", "internal-ops", "ghost", "--force"], asFetch(f));
     expect(putBody(f)).not.toContainEqual(coord("ghost"));
@@ -246,25 +369,214 @@ describe("integration-layer field-visibility show", () => {
   });
 });
 
+describe("integration-layer field-visibility allow-write", () => {
+  it("adds a writable rule while keeping existing hidden and writable rules", async () => {
+    const f = visibilityFetch();
+    const { error, out } = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "marginBand", "--force"],
+      asFetch(f),
+    );
+    expect(error).toBeUndefined();
+    expect(putBody(f)).toEqual([
+      coord("costPrice"),
+      coord("deliveryNote", "internal-ops", "customField", "writable"),
+      coord("localizedNote", "internal-ops", "customField", "writable"),
+      coord("ghost"),
+      coord("internalCode", "shoes", "attribute"),
+      coord("marginBand", "internal-ops", "customField", "writable"),
+    ]);
+    expect(out).toContain("allowed writes on 1 field(s)");
+    expect(out).toContain("The schema was republished.");
+  });
+
+  it("replaces a hidden rule with a writable rule without duplicating the coordinate", async () => {
+    const f = visibilityFetch();
+    const { error, out } = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "costPrice", "--force"],
+      asFetch(f),
+    );
+    expect(error).toBeUndefined();
+    expect(out).toContain("not currently writable in the schema");
+    expect(putBody(f)).toEqual([
+      coord("costPrice", "internal-ops", "customField", "writable"),
+      coord("deliveryNote", "internal-ops", "customField", "writable"),
+      coord("localizedNote", "internal-ops", "customField", "writable"),
+      coord("ghost"),
+      coord("internalCode", "shoes", "attribute"),
+    ]);
+  });
+
+  it("stores a pre-declared writable rule for a field that does not exist yet, with a note", async () => {
+    const f = visibilityFetch();
+    const { error, out } = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "futureNote", "--force"],
+      asFetch(f),
+    );
+    expect(error).toBeUndefined();
+    expect(out).toContain("has no field 'futureNote' yet");
+    expect(putBody(f)).toContainEqual(coord("futureNote", "internal-ops", "customField", "writable"));
+  });
+
+  it("does not PUT when the field is already writable", async () => {
+    const f = visibilityFetch();
+    const { out } = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "deliveryNote", "--force"],
+      asFetch(f),
+    );
+    expect(out).toContain("already writable");
+    expect(putOf(f)).toBeUndefined();
+  });
+
+  it("refuses to prompt without a TTY unless --force, and warns in preview when unhiding", async () => {
+    const f = visibilityFetch();
+    const { error, out } = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "costPrice"],
+      asFetch(f),
+    );
+    expect(error?.message).toMatch(/--force/);
+    expect(out).toContain("currently hidden and will also become publicly readable");
+    expect(putOf(f)).toBeUndefined();
+  });
+
+  it("rejects over-long identifiers or too many rules without logging storage notes or calling the API", async () => {
+    const long = visibilityFetch();
+    const a = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "f".repeat(257), "--force"],
+      asFetch(long),
+    );
+    expect(a.error?.message).toMatch(/longer than 256 characters/);
+    expect(a.out).not.toContain("will be stored");
+    expect(putOf(long)).toBeUndefined();
+
+    // 5 stored rules + 496 new ones = 501.
+    const full = visibilityFetch();
+    const names = Array.from({ length: 496 }, (_, i) => `n${i}`);
+    const b = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", ...names, "--force"],
+      asFetch(full),
+    );
+    expect(b.error?.message).toMatch(/At most 500 visibility rules/);
+    expect(b.out).not.toContain("will be stored");
+    expect(putOf(full)).toBeUndefined();
+  });
+
+  it("fails with exit code 2 when the rules are saved but the republish failed", async () => {
+    const f = visibilityFetch(true);
+    const { out, error } = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "marginBand", "--force"],
+      asFetch(f),
+    );
+    expect(putOf(f)).toBeDefined();
+    expect(out).toContain("allowed writes on 1 field(s)");
+    expect(error?.message).toMatch(/republishing the schema failed/);
+    expect((error as { oclif?: { exit?: number } }).oclif?.exit).toBe(2);
+  });
+});
+
+describe("integration-layer field-visibility read-only", () => {
+  it("removes only the named writable rule without prompting, keeping hidden and other writable rules", async () => {
+    const f = visibilityFetch();
+    const { error, out } = await runCommand(
+      FieldVisibilityReadOnly,
+      ["--type-key", "internal-ops", "deliveryNote"],
+      asFetch(f),
+    );
+    expect(error).toBeUndefined();
+    expect(putBody(f)).toEqual([
+      coord("costPrice"),
+      coord("localizedNote", "internal-ops", "customField", "writable"),
+      coord("ghost"),
+      coord("internalCode", "shoes", "attribute"),
+    ]);
+    expect(out).toContain("revoked write access on 1 field(s)");
+    expect(out).toContain("The schema was republished.");
+  });
+
+  it("can remove an inactive writable rule", async () => {
+    const f = visibilityFetch();
+    const { error } = await runCommand(
+      FieldVisibilityReadOnly,
+      ["--type-key", "internal-ops", "localizedNote"],
+      asFetch(f),
+    );
+    expect(error).toBeUndefined();
+    expect(putBody(f)).not.toContainEqual(coord("localizedNote", "internal-ops", "customField", "writable"));
+  });
+
+  it("does not unhide a hidden field and points to show", async () => {
+    const f = visibilityFetch();
+    const { error, out } = await runCommand(
+      FieldVisibilityReadOnly,
+      ["--type-key", "internal-ops", "costPrice"],
+      asFetch(f),
+    );
+    expect(error).toBeUndefined();
+    expect(out).toContain("is hidden (not writable)");
+    expect(out).toContain("field-visibility show");
+    expect(out).toContain("Nothing to change");
+    expect(putOf(f)).toBeUndefined();
+  });
+
+  it("does nothing for a field that is already read-only", async () => {
+    const f = visibilityFetch();
+    const { out } = await runCommand(
+      FieldVisibilityReadOnly,
+      ["--type-key", "internal-ops", "marginBand"],
+      asFetch(f),
+    );
+    expect(out).toContain("Nothing to change");
+    expect(putOf(f)).toBeUndefined();
+  });
+
+  it("fails with exit code 2 when the rules are saved but the republish failed", async () => {
+    const f = visibilityFetch(true);
+    const { out, error } = await runCommand(
+      FieldVisibilityReadOnly,
+      ["--type-key", "internal-ops", "deliveryNote"],
+      asFetch(f),
+    );
+    expect(putOf(f)).toBeDefined();
+    expect(out).toContain("revoked write access on 1 field(s)");
+    expect(error?.message).toMatch(/republishing the schema failed/);
+    expect((error as { oclif?: { exit?: number } }).oclif?.exit).toBe(2);
+  });
+});
+
 describe("integration-layer field-visibility set", () => {
   const file = (content: string) => {
-    const path = join(mkdtempSync(join(tmpdir(), "vis-")), "hidden.json");
+    const path = join(mkdtempSync(join(tmpdir(), "vis-")), "rules.json");
     writeFileSync(path, content);
     return path;
   };
 
-  it("replaces the whole rule set from the file", async () => {
+  it("replaces the whole rule set from the file, preserving writable rules and normalizing hidden rules", async () => {
     const f = visibilityFetch();
-    const { error } = await runCommand(
+    const input = [
+      coord("marginBand", "internal-ops", "customField", "hidden"),
+      coord("deliveryNote", "internal-ops", "customField", "writable"),
+    ];
+    const { error, out } = await runCommand(
       FieldVisibilitySet,
-      ["--file", file(JSON.stringify([coord("marginBand")])), "--force"],
+      ["--file", file(JSON.stringify(input)), "--force"],
       asFetch(f),
     );
     expect(error).toBeUndefined();
-    expect(putBody(f)).toEqual([coord("marginBand")]);
+    expect(putBody(f)).toEqual([
+      coord("marginBand"),
+      coord("deliveryNote", "internal-ops", "customField", "writable"),
+    ]);
+    expect(out).toContain("set 2 visibility rule(s)");
   });
 
-  it("accepts an empty list to show everything", async () => {
+  it("accepts an empty list to reset every field to default", async () => {
     const f = visibilityFetch();
     await runCommand(FieldVisibilitySet, ["--file", file("[]"), "--force"], asFetch(f));
     expect(putBody(f)).toEqual([]);
@@ -278,14 +590,19 @@ describe("integration-layer field-visibility set", () => {
     expect(pending.error?.message).toMatch(/Re-running this command also retries it/);
   });
 
-  it("rejects a malformed file without calling the API", async () => {
-    const f = visibilityFetch();
-    const { error } = await runCommand(
-      FieldVisibilitySet,
-      ["--file", file('[{"space":"customField","typeKey":"t"}]'), "--force"],
-      asFetch(f),
-    );
-    expect(error?.message).toMatch(/'fieldName'/);
-    expect(f).not.toHaveBeenCalled();
+  it("rejects malformed, attribute-writable, or conflicting files without calling the API", async () => {
+    for (const [content, pattern] of [
+      ['[{"space":"customField","typeKey":"t"}]', /'fieldName'/],
+      ['[{"space":"attribute","typeKey":"shoes","fieldName":"size","mode":"writable"}]', /cannot be 'writable' for attribute/],
+      [
+        JSON.stringify([coord("note"), coord("note", "internal-ops", "customField", "writable")]),
+        /cannot be both 'hidden' and 'writable'/,
+      ],
+    ] as const) {
+      const f = visibilityFetch();
+      const { error } = await runCommand(FieldVisibilitySet, ["--file", file(content), "--force"], asFetch(f));
+      expect(error?.message).toMatch(pattern);
+      expect(f).not.toHaveBeenCalled();
+    }
   });
 });
