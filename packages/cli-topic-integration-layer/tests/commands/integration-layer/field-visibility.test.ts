@@ -153,18 +153,23 @@ describe("parseCoordinates", () => {
 });
 
 describe("integration-layer field-visibility list", () => {
-  it("groups fields by type and marks hidden, visible, and writable fields plus inactive reasons", async () => {
-    const { out } = await runCommand(FieldVisibilityList, [], asFetch(visibilityFetch()));
+  it("groups fields by type and marks hidden, read-only, visible, and writable fields plus inactive reasons", async () => {
+    const rows: FieldVisibilityRow[] = [
+      ...ROWS,
+      { coordinate: coord("color", "shoes", "attribute"), fieldType: "text", active: false },
+    ];
+    const { out } = await runCommand(FieldVisibilityList, [], asFetch(visibilityFetch(false, rows)));
     expect(out).toContain("5 rule(s): 3 hidden, 2 writable");
     expect(out).toContain("internal-ops (customField)");
-    expect(out).toContain("[hidden  ] costPrice : Money");
-    expect(out).toContain("[visible ] marginBand : String");
-    expect(out).toContain("[writable] deliveryNote : String");
+    expect(out).toContain("[hidden   ] costPrice : Money");
+    expect(out).toContain("[read-only] marginBand : String");
+    expect(out).toContain("[writable ] deliveryNote : String");
     expect(out).toContain(
-      "[writable] localizedNote : LocalizedString  — rule not in force: the field is not writable in the schema",
+      "[writable ] localizedNote : LocalizedString  — rule not in force: the field is not writable in the schema",
     );
-    expect(out).toContain("[hidden  ] ghost  — rule not in force: the field does not exist on that type");
+    expect(out).toContain("[hidden   ] ghost  — rule not in force: the field does not exist on that type");
     expect(out).toContain("shoes (attribute)");
+    expect(out).toContain("[visible  ] color : text");
   });
 
   it("--hidden filters to hidden rules only (excluding writable fields)", async () => {

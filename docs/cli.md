@@ -597,7 +597,7 @@ only).
 
 | Command | Effect |
 | --- | --- |
-| `list` | every field, grouped by type, marked `hidden`, `visible`, or `writable`; a rule that does nothing says why |
+| `list` | every field, grouped by type, marked `hidden`, `visible`, `read-only` (opt-in writable), or `writable`; a rule that does nothing says why |
 | `hide` | read-modify-write: hides the fields of one type (revokes shopper write access if currently writable) |
 | `show` | read-modify-write: removes hide rules so fields become publicly readable again; confirms unless `--force` |
 | `allow-write` | read-modify-write: opts custom fields of one type into shopper writes; confirms unless `--force` |

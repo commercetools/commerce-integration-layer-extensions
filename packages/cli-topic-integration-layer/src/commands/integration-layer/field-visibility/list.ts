@@ -63,7 +63,14 @@ export default class FieldVisibilityList extends IntegrationLayerCommand {
       this.log(group);
       for (const row of groupRows) {
         const mode = rowMode(row);
-        const mark = mode === "hidden" ? "hidden  " : mode === "writable" ? "writable" : "visible ";
+        const mark =
+          mode === "hidden"
+            ? "hidden   "
+            : mode === "writable"
+              ? "writable "
+              : row.canWrite
+                ? "read-only"
+                : "visible  ";
         const notes: string[] = [];
         if (row.reason) notes.push(`rule not in force: ${reasonText(row.reason, row.coordinate.mode)}`);
         else if (row.notInSchemaReason) notes.push(`not in the GraphQL schema: ${row.notInSchemaReason}`);
