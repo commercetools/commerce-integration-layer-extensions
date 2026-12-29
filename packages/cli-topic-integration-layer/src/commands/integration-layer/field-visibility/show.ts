@@ -11,7 +11,7 @@ import {
   SPACES,
   storedRules,
 } from "../../../lib/fieldVisibility.js";
-import { getFieldVisibility, putFieldVisibility } from "../../../lib/ilClient.js";
+import { getFieldVisibility, putFieldVisibility, type SourceCoordinate } from "../../../lib/ilClient.js";
 import { IntegrationLayerCommand } from "../../../lib/base.js";
 
 export default class FieldVisibilityShow extends IntegrationLayerCommand {
@@ -50,15 +50,15 @@ export default class FieldVisibilityShow extends IntegrationLayerCommand {
 
     const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
     const { fields } = await getFieldVisibility(baseUrl, projectKey, authFetch);
-    const rules = storedRules(fields);
-    const byKey = new Map(rules.map((c) => [coordinateKey(c), c]));
+    const byKey = new Map(storedRules(fields).map((c) => [coordinateKey(c), c]));
     const rowsByKey = new Map(fields.map((r) => [coordinateKey(r.coordinate), r]));
 
-    const targets = new Set<string>();
+    const removing: SourceCoordinate[] = [];
     for (const fieldName of names) {
       const key = coordinateKey({ space: flags.space, typeKey, fieldName });
       const existing = byKey.get(key);
-      if (existing && ruleModeOf(existing) === "writable") {
+      if (!existing) continue;
+      if (ruleModeOf(existing) === "writable") {
         const row = rowsByKey.get(key);
         if (row?.active) {
           this.log(
@@ -72,15 +72,13 @@ export default class FieldVisibilityShow extends IntegrationLayerCommand {
         }
         continue;
       }
-      targets.add(key);
+      byKey.delete(key);
+      removing.push(existing);
     }
-    const removing = rules.filter((c) => targets.has(coordinateKey(c)) && ruleModeOf(c) === "hidden");
     if (removing.length === 0) {
       this.log(`Nothing to show — none of those fields is hidden in '${projectKey}'.`);
       return;
     }
-    const removingKeys = new Set(removing.map(coordinateKey));
-    const remaining = rules.filter((c) => !removingKeys.has(coordinateKey(c)));
 
     const confirmed = await confirm({
       question: `Make ${removing.length} field(s) publicly selectable in '${projectKey}'?`,
@@ -97,7 +95,7 @@ export default class FieldVisibilityShow extends IntegrationLayerCommand {
       return;
     }
 
-    const saved = await putFieldVisibility(baseUrl, projectKey, authFetch, remaining);
+    const saved = await putFieldVisibility(baseUrl, projectKey, authFetch, [...byKey.values()]);
     this.log(`✓ showed ${removing.length} field(s) for '${projectKey}' (version ${saved.version}).`);
     reportRepublish(saved.publishPending, PUBLISH_PENDING, this);
   }

@@ -41,31 +41,29 @@ export default class FieldVisibilityReadOnly extends IntegrationLayerCommand {
 
     const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
     const { fields } = await getFieldVisibility(baseUrl, projectKey, authFetch);
-    const rules = storedRules(fields);
-    const byKey = new Map(rules.map((c) => [coordinateKey(c), c]));
+    const byKey = new Map(storedRules(fields).map((c) => [coordinateKey(c), c]));
 
-    const targets = new Set<string>();
+    let removed = 0;
     for (const fieldName of names) {
       const key = coordinateKey({ space: "customField", typeKey, fieldName });
       const existing = byKey.get(key);
-      if (existing && ruleModeOf(existing) === "hidden") {
+      if (!existing) continue;
+      if (ruleModeOf(existing) === "hidden") {
         this.log(
           `'${fieldName}' is hidden (not writable); use 'field-visibility show' to make it publicly readable.`,
         );
         continue;
       }
-      targets.add(key);
+      byKey.delete(key);
+      removed += 1;
     }
-    const removing = rules.filter((c) => targets.has(coordinateKey(c)) && ruleModeOf(c) === "writable");
-    if (removing.length === 0) {
+    if (removed === 0) {
       this.log(`Nothing to change — none of those fields is writable in '${projectKey}'.`);
       return;
     }
-    const removingKeys = new Set(removing.map(coordinateKey));
-    const remaining = rules.filter((c) => !removingKeys.has(coordinateKey(c)));
 
-    const saved = await putFieldVisibility(baseUrl, projectKey, authFetch, remaining);
-    this.log(`✓ revoked write access on ${removing.length} field(s) for '${projectKey}' (version ${saved.version}).`);
+    const saved = await putFieldVisibility(baseUrl, projectKey, authFetch, [...byKey.values()]);
+    this.log(`✓ revoked write access on ${removed} field(s) for '${projectKey}' (version ${saved.version}).`);
     reportRepublish(saved.publishPending, PUBLISH_PENDING, this);
   }
 }
