@@ -434,33 +434,65 @@ describe("integration-layer field-visibility allow-write", () => {
   });
 
   it("replaces a hidden rule with a writable rule without duplicating the coordinate", async () => {
-    const f = visibilityFetch();
-    const { error, out } = await runCommand(
+    const rows: FieldVisibilityRow[] = [
+      ...ROWS,
+      { coordinate: coord("hiddenNote"), fieldType: "String", active: true, canWrite: true },
+    ];
+    const f = visibilityFetch(false, rows);
+    const { error } = await runCommand(
       FieldVisibilityAllowWrite,
-      ["--type-key", "internal-ops", "costPrice", "--force"],
+      ["--type-key", "internal-ops", "hiddenNote", "--force"],
       asFetch(f),
     );
     expect(error).toBeUndefined();
-    expect(out).toContain("not currently writable in the schema");
     expect(putBody(f)).toEqual([
-      coord("costPrice", "internal-ops", "customField", "writable"),
+      coord("costPrice"),
       coord("deliveryNote", "internal-ops", "customField", "writable"),
       coord("localizedNote", "internal-ops", "customField", "writable"),
       coord("ghost"),
       coord("internalCode", "shoes", "attribute"),
+      coord("hiddenNote", "internal-ops", "customField", "writable"),
     ]);
   });
 
-  it("stores a pre-declared writable rule for a field that does not exist yet, with a note", async () => {
-    const f = visibilityFetch();
-    const { error, out } = await runCommand(
+  it("refuses missing or non-writable fields unless --allow-inactive is passed", async () => {
+    const fMissing = visibilityFetch();
+    const missing = await runCommand(
       FieldVisibilityAllowWrite,
       ["--type-key", "internal-ops", "futureNote", "--force"],
-      asFetch(f),
+      asFetch(fMissing),
     );
-    expect(error).toBeUndefined();
-    expect(out).toContain("has no field 'futureNote' yet");
-    expect(putBody(f)).toContainEqual(coord("futureNote", "internal-ops", "customField", "writable"));
+    expect(missing.error?.message).toMatch(/has no field 'futureNote'.*--allow-inactive/);
+    expect(putOf(fMissing)).toBeUndefined();
+
+    const fNonWritable = visibilityFetch();
+    const nonWritable = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "costPrice", "--force"],
+      asFetch(fNonWritable),
+    );
+    expect(nonWritable.error?.message).toMatch(/not currently writable in the schema.*--allow-inactive/);
+    expect(putOf(fNonWritable)).toBeUndefined();
+
+    const fAllowedMissing = visibilityFetch();
+    const allowedMissing = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "futureNote", "--allow-inactive", "--force"],
+      asFetch(fAllowedMissing),
+    );
+    expect(allowedMissing.error).toBeUndefined();
+    expect(allowedMissing.out).toContain("Warning: 'internal-ops' has no field 'futureNote' yet");
+    expect(putBody(fAllowedMissing)).toContainEqual(coord("futureNote", "internal-ops", "customField", "writable"));
+
+    const fAllowedNonWritable = visibilityFetch();
+    const allowedNonWritable = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "costPrice", "--allow-inactive", "--force"],
+      asFetch(fAllowedNonWritable),
+    );
+    expect(allowedNonWritable.error).toBeUndefined();
+    expect(allowedNonWritable.out).toContain("Warning: 'costPrice' is not currently writable in the schema");
+    expect(putBody(fAllowedNonWritable)).toContainEqual(coord("costPrice", "internal-ops", "customField", "writable"));
   });
 
   it("does not PUT when the field already has a writable rule, distinguishing active from inactive", async () => {
@@ -486,10 +518,14 @@ describe("integration-layer field-visibility allow-write", () => {
   });
 
   it("refuses to prompt without a TTY unless --force, and warns in preview when unhiding", async () => {
-    const f = visibilityFetch();
+    const rows: FieldVisibilityRow[] = [
+      ...ROWS,
+      { coordinate: coord("hiddenNote"), fieldType: "String", active: true, canWrite: true },
+    ];
+    const f = visibilityFetch(false, rows);
     const { error, out } = await runCommand(
       FieldVisibilityAllowWrite,
-      ["--type-key", "internal-ops", "costPrice"],
+      ["--type-key", "internal-ops", "hiddenNote"],
       asFetch(f),
     );
     expect(error?.message).toMatch(/--force/);
@@ -497,15 +533,15 @@ describe("integration-layer field-visibility allow-write", () => {
     expect(putOf(f)).toBeUndefined();
   });
 
-  it("rejects over-long identifiers or too many rules without logging storage notes or calling the API", async () => {
+  it("rejects over-long identifiers or too many rules without logging warnings or calling the API", async () => {
     const long = visibilityFetch();
     const a = await runCommand(
       FieldVisibilityAllowWrite,
-      ["--type-key", "internal-ops", "f".repeat(257), "--force"],
+      ["--type-key", "internal-ops", "f".repeat(257), "--allow-inactive", "--force"],
       asFetch(long),
     );
     expect(a.error?.message).toMatch(/longer than 256 characters/);
-    expect(a.out).not.toContain("will be stored");
+    expect(a.out).not.toContain("Warning:");
     expect(putOf(long)).toBeUndefined();
 
     // 5 stored rules + 496 new ones = 501.
@@ -513,11 +549,11 @@ describe("integration-layer field-visibility allow-write", () => {
     const names = Array.from({ length: 496 }, (_, i) => `n${i}`);
     const b = await runCommand(
       FieldVisibilityAllowWrite,
-      ["--type-key", "internal-ops", ...names, "--force"],
+      ["--type-key", "internal-ops", ...names, "--allow-inactive", "--force"],
       asFetch(full),
     );
     expect(b.error?.message).toMatch(/At most 500 visibility rules/);
-    expect(b.out).not.toContain("will be stored");
+    expect(b.out).not.toContain("Warning:");
     expect(putOf(full)).toBeUndefined();
   });
 

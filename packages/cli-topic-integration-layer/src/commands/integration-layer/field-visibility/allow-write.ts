@@ -28,6 +28,11 @@ export default class FieldVisibilityAllowWrite extends IntegrationLayerCommand {
 
   static override flags = {
     "type-key": Flags.string({ description: "key of the custom Type the fields belong to", required: true }),
+    "allow-inactive": Flags.boolean({
+      description:
+        "allow storing a writable rule for a field that does not exist yet or is not currently writable (it will activate automatically once eligible)",
+      default: false,
+    }),
     force: Flags.boolean({ description: "apply the change without confirmation", default: false }),
   };
 
@@ -51,7 +56,7 @@ export default class FieldVisibilityAllowWrite extends IntegrationLayerCommand {
 
     const adding: SourceCoordinate[] = [];
     const unhiding: SourceCoordinate[] = [];
-    const notes: string[] = [];
+    const warnings: string[] = [];
     for (const fieldName of names) {
       const coordinate: SourceCoordinate = { space: "customField", typeKey, fieldName, mode: "writable" };
       const key = coordinateKey(coordinate);
@@ -67,10 +72,22 @@ export default class FieldVisibilityAllowWrite extends IntegrationLayerCommand {
         continue;
       }
       if (!row?.fieldType) {
-        notes.push(`Note: '${typeKey}' has no field '${fieldName}' yet — the rule will be stored for when it exists.`);
+        if (!flags["allow-inactive"]) {
+          this.error(
+            `'${typeKey}' has no field '${fieldName}' — refusing to store a writable rule that would automatically enable shopper writes when the field is created. Pass --allow-inactive to store it anyway.`,
+          );
+        }
+        warnings.push(
+          `Warning: '${typeKey}' has no field '${fieldName}' yet — the rule will activate automatically if the field is created.`,
+        );
       } else if (!row.canWrite) {
-        notes.push(
-          `Note: '${fieldName}' is not currently writable in the schema — the rule will be stored as inactive.`,
+        if (!flags["allow-inactive"]) {
+          this.error(
+            `'${fieldName}' is not currently writable in the schema — refusing to store an inactive writable rule that could automatically enable shopper writes later. Pass --allow-inactive to store it anyway.`,
+          );
+        }
+        warnings.push(
+          `Warning: '${fieldName}' is not currently writable in the schema — the rule will be stored as inactive and activate automatically if it becomes writable.`,
         );
       }
       if (existing && ruleModeOf(existing) === "hidden") unhiding.push(coordinate);
@@ -85,7 +102,7 @@ export default class FieldVisibilityAllowWrite extends IntegrationLayerCommand {
     } catch (e) {
       this.error((e as Error).message);
     }
-    for (const note of notes) this.log(note);
+    for (const warning of warnings) this.log(warning);
 
     const confirmed = await confirm({
       question: `Allow shoppers to write ${adding.length} field(s) in '${projectKey}'?`,

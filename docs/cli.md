@@ -572,7 +572,7 @@ route, so `project-settings set` never overwrites them.
 commercetools integration-layer field-visibility list        [--hidden] [--writable] [--json]
 commercetools integration-layer field-visibility hide        --type-key <KEY> [--space customField|attribute] <FIELD...>
 commercetools integration-layer field-visibility show        --type-key <KEY> [--space customField|attribute] <FIELD...> [--force]
-commercetools integration-layer field-visibility allow-write --type-key <KEY> <FIELD...> [--force]
+commercetools integration-layer field-visibility allow-write --type-key <KEY> <FIELD...> [--allow-inactive] [--force]
 commercetools integration-layer field-visibility read-only   --type-key <KEY> <FIELD...>
 commercetools integration-layer field-visibility set         --file <PATH|-> [--force]
 ```
@@ -616,9 +616,11 @@ they refuse unless `--force` is given. For a pipeline, keep the rule set in vers
 ]
 ```
 
-**A rule can be written before its field exists** — `hide` and `allow-write` note this
-and store it. Hiding before creating leaves no moment where a new field is public. `list`
-shows an unmatched or non-writable rule as not in force until it can apply.
+**A hide rule can be written before its field exists** — `hide` notes this and stores it,
+leaving no moment where a new field is public. `allow-write` refuses missing or currently
+non-writable fields by default because a stored writable rule activates automatically once
+the field exists or becomes writable; pass `--allow-inactive` to store one explicitly.
+`list` shows any unmatched or non-writable rule as not in force until it can apply.
 
 Every save republishes the schema, and the command waits for the outcome: it prints
 `The schema was republished.` on success. If the rules were stored but the republish failed,
