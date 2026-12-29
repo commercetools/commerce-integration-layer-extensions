@@ -695,11 +695,23 @@ export async function putFieldVisibility(
   if (!res.ok) {
     throw new Error(`PUT schema/visibility failed (${res.status}): ${text}`);
   }
-  return JSON.parse(text) as {
+  const saved = JSON.parse(text) as {
     hiddenFields: SourceCoordinate[];
     version: number;
     publishPending: boolean;
   };
+  const keyOf = (c: SourceCoordinate) => JSON.stringify([c.space, c.typeKey, c.fieldName]);
+  const savedWritable = new Set(
+    (Array.isArray(saved.hiddenFields) ? saved.hiddenFields : [])
+      .filter((c) => c.mode === "writable")
+      .map(keyOf),
+  );
+  if (rules.some((c) => c.mode === "writable" && !savedWritable.has(keyOf(c)))) {
+    throw new Error(
+      'The backend did not preserve mode "writable" in the saved rules — check that this Commerce Integration Layer deployment supports writable rules.',
+    );
+  }
+  return saved;
 }
 
 /** Which external-IdP token claim feeds each commercetools customer field. */

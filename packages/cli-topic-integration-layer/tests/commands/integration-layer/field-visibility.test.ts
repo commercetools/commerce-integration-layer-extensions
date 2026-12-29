@@ -659,4 +659,36 @@ describe("integration-layer field-visibility set", () => {
       expect(f).not.toHaveBeenCalled();
     }
   });
+
+  it("fails loudly when the backend PUT response strips mode: writable", async () => {
+    const strippingFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      if (init?.method === "PUT") {
+        const stripped = (JSON.parse(String(init.body)) as SourceCoordinate[]).map(({ space, typeKey, fieldName }) => ({
+          space,
+          typeKey,
+          fieldName,
+        }));
+        return new Response(JSON.stringify({ hiddenFields: stripped, version: 8, publishPending: false }), {
+          status: 200,
+        });
+      }
+      return new Response(JSON.stringify({ fields: ROWS, version: 7 }), { status: 200 });
+    });
+
+    const allowRes = await runCommand(
+      FieldVisibilityAllowWrite,
+      ["--type-key", "internal-ops", "marginBand", "--force"],
+      strippingFetch as unknown as typeof fetch,
+    );
+    expect(allowRes.error?.message).toMatch(/did not preserve mode "writable"/);
+    expect(allowRes.out).not.toContain("allowed writes");
+
+    const setRes = await runCommand(
+      FieldVisibilitySet,
+      ["--file", file(JSON.stringify([coord("marginBand", "internal-ops", "customField", "writable")])), "--force"],
+      strippingFetch as unknown as typeof fetch,
+    );
+    expect(setRes.error?.message).toMatch(/did not preserve mode "writable"/);
+    expect(setRes.out).not.toContain("set 1 visibility rule");
+  });
 });
