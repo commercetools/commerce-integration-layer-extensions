@@ -52,7 +52,7 @@ export default class FieldVisibilityHide extends IntegrationLayerCommand {
     const { baseUrl, projectKey, authFetch } = await this.resolveIlContext(flags);
     const { fields } = await getFieldVisibility(baseUrl, projectKey, authFetch);
     const byKey = new Map(storedRules(fields).map((c) => [coordinateKey(c), c]));
-    const known = new Set(fields.filter((r) => r.fieldType).map((r) => coordinateKey(r.coordinate)));
+    const rowsByKey = new Map(fields.map((r) => [coordinateKey(r.coordinate), r]));
 
     let changed = 0;
     const notes: string[] = [];
@@ -64,9 +64,15 @@ export default class FieldVisibilityHide extends IntegrationLayerCommand {
         this.log(`'${fieldName}' is already hidden.`);
         continue;
       }
+      const row = rowsByKey.get(key);
       if (existing && ruleModeOf(existing) === "writable") {
-        notes.push(`Note: '${fieldName}' was writable — hiding it revokes shopper write access too.`);
-      } else if (!known.has(key)) {
+        if (row?.active) {
+          notes.push(`Note: '${fieldName}' was writable — hiding it revokes shopper write access too.`);
+        } else {
+          notes.push(`Note: '${fieldName}' had an inactive writable rule — replacing it with a hidden rule.`);
+        }
+      }
+      if (!row?.fieldType) {
         // Valid: hiding before creating leaves no window where the field is public.
         notes.push(`Note: '${typeKey}' has no field '${fieldName}' yet — the rule is stored for when it exists.`);
       }

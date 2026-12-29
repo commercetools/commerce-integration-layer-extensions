@@ -241,7 +241,7 @@ describe("integration-layer field-visibility hide", () => {
     expect(out).toContain("version 8");
   });
 
-  it("replaces a writable rule with a hidden rule instead of treating it as already hidden", async () => {
+  it("replaces an active writable rule with a hidden rule instead of treating it as already hidden", async () => {
     const f = visibilityFetch();
     const { error, out } = await runCommand(
       FieldVisibilityHide,
@@ -258,6 +258,31 @@ describe("integration-layer field-visibility hide", () => {
       coord("ghost"),
       coord("internalCode", "shoes", "attribute"),
     ]);
+  });
+
+  it("distinguishes inactive and pre-declared writable rules when replacing them with hidden rules", async () => {
+    const f1 = visibilityFetch();
+    const res1 = await runCommand(FieldVisibilityHide, ["--type-key", "internal-ops", "localizedNote"], asFetch(f1));
+    expect(res1.error).toBeUndefined();
+    expect(res1.out).toContain("had an inactive writable rule");
+    expect(res1.out).not.toContain("revokes shopper write access");
+    expect(res1.out).not.toContain("has no field");
+    expect(putBody(f1)).toContainEqual(coord("localizedNote"));
+
+    const rowsWithDanglingWritable: FieldVisibilityRow[] = [
+      ...ROWS,
+      {
+        coordinate: coord("futureWritable", "internal-ops", "customField", "writable"),
+        active: false,
+        reason: "noSuchField",
+      },
+    ];
+    const f2 = visibilityFetch(false, rowsWithDanglingWritable);
+    const res2 = await runCommand(FieldVisibilityHide, ["--type-key", "internal-ops", "futureWritable"], asFetch(f2));
+    expect(res2.error).toBeUndefined();
+    expect(res2.out).toContain("had an inactive writable rule");
+    expect(res2.out).toContain("has no field 'futureWritable' yet");
+    expect(putBody(f2)).toContainEqual(coord("futureWritable"));
   });
 
   it("stores a rule for a field that does not exist yet, with a note", async () => {
