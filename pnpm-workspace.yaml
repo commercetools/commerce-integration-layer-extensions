@@ -32,9 +32,9 @@ overrides:
   # brace-expansion 5 exports `{ expand }` instead of a callable module, which only
   # minimatch >= 10 knows how to call — minimatch 3/5/9 (pulled by eslint, @oclif/core and
   # ejs -> jake -> filelist) still do `require('brace-expansion')(...)` and would crash.
-  # 11.0.8+ fixes CVE-2026-118764 / CVE-2026-140006 and keeps the named exports
-  # (`minimatch`, `Minimatch`, `match`) every consumer here uses.
-  minimatch: '^11.0.8'
+  # 11.0.25+ fixes CVE-2026-118764 / CVE-2026-140006 / CVE-2026-162207 and keeps the named
+  # exports (`minimatch`, `Minimatch`, `match`) every consumer here uses.
+  minimatch: '^11.0.25'
 
   # cacache@20 (via @apollo/gateway -> make-fetch-happen) depends on glob@^13.0.0;
   # 14.0.6+ fixes CVE-2026-137196 / CVE-2026-144291 and keeps the `{ glob }` CJS API
@@ -43,3 +43,7 @@ overrides:
 
   # @commercetools-frontend/create-mc-app pins semver@7.8.5 (transitive via @commercetools/cli).
   'semver@>=7.0.0 <7.8.6': '^7.8.6'
+
+  # @commercetools/cli-topic-connect pins tar@8.0.2 (transitive via @commercetools/cli);
+  # 8.2.2+ fixes the 8.0.x/8.1.x/8.2.0-8.2.1 advisories within the same major.
+  'tar@>=8.0.0 <8.2.2': '^8.2.2'
